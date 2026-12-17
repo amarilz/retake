@@ -22,7 +22,7 @@ function CloseDialog({ raw }: Props) {
 			}}
 		>
 			<h2 id="quit-title">Recording in progress</h2>
-			<p>Stop recording and save the RAW file before quitting?</p>
+			<p>Stop recording, save RAW and export Clean before quitting?</p>
 			<div className="flex gap-3">
 				<button
 					type="button"
@@ -36,7 +36,7 @@ function CloseDialog({ raw }: Props) {
 					disabled={raw.busy}
 					onClick={() => raw.command("save_and_quit")}
 				>
-					Stop and Save
+					{raw.exporting ? "Exporting…" : "Stop and Save"}
 				</button>
 			</div>
 		</dialog>
@@ -79,7 +79,9 @@ export function RecordingPanel({ raw }: Props) {
 				<span className="preview">RAW · 24-bit PCM</span>
 			</div>
 			<div className="time">
-				<output data-phase={phase}>{paused ? "Paused" : "Recording"}</output>
+				<output data-phase={phase}>
+					{raw.exporting ? "Exporting" : paused ? "Paused" : "Recording"}
+				</output>
 				<div className="digits">
 					{clock(((frames - discarded_frames) * 1000) / reading.rate, true)}
 				</div>

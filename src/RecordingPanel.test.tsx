@@ -32,11 +32,13 @@ const snapshot = {
 		meter: { dbfs: -12, clipping: false, waveform: [] },
 	},
 };
+let outcome: object;
 let edits: object;
 let phase: string;
 let closing: boolean;
 let failure: boolean;
 beforeEach(() => {
+	outcome = { status: "saved", path: "Episode-clean.wav" };
 	edits = {};
 	phase = "";
 	closing = false;
@@ -47,6 +49,10 @@ beforeEach(() => {
 	};
 	call.mockReset().mockImplementation(async (command, args) => {
 		const action = (args as { action?: string })?.action;
+		if (command === "export_command")
+			return action === "cancel" || action === "open"
+				? null
+				: { status: "saved", path: "Copy.wav" };
 		if (command === "recorder_state") return "ready";
 		if (command === "list_inputs")
 			return [{ id: "earpods", name: "EarPods", is_default: true }];
@@ -70,6 +76,7 @@ beforeEach(() => {
 		if (action === "cancel_close") closing = false;
 		if (action === "stop" || action === "save_and_quit") {
 			phase = "stopped";
+			edits = { ...edits, export: outcome };
 			if (failure) {
 				phase = "";
 				throw new Error("Cannot save recording");
@@ -106,6 +113,9 @@ it("records with the selected device and acknowledges Stop only after finalizati
 	click("Stop");
 	await screen.findByText(/Saved RAW/);
 	expect(screen.getByText(/Saved RAW/).textContent).toContain(snapshot.path);
+	expect(screen.getByText(/Saved Clean/).textContent).toContain(
+		"Episode-clean.wav",
+	);
 });
 
 it.each(["recording", "paused"])(
@@ -196,4 +206,54 @@ it("enables an attempt of one frame with no earlier checkpoints", async () => {
 			.getByRole("button", { name: "Extended Retake" })
 			.hasAttribute("disabled"),
 	).toBe(true);
+});
+
+it.each([
+	["Cancel", "cancel"],
+	["Keep Both", "keep"],
+	["Replace", "replace"],
+])("resolves an existing WAV via %s", async (label, action) => {
+	phase = "recording";
+	outcome = { status: "conflict", path: "Test.wav" };
+	render(<App />);
+	await screen.findByText("Recording");
+	click("Stop");
+	await screen.findByText("File already exists");
+	click(label);
+	await screen.findByText(
+		action === "cancel" ? "Clean export cancelled" : /Saved Clean/,
+	);
+	expect(call).toHaveBeenCalledWith("export_command", { action });
+	expect(screen.queryByRole("dialog")).toBeNull();
+});
+it.each([
+	["Retry", "retry"],
+	["Choose Destination", "choose"],
+])("keeps a failed quit export available for %s", async (label, action) => {
+	phase = "paused";
+	closing = true;
+	outcome = { status: "failed", message: "Disk full" };
+	render(<App />);
+	await screen.findByText("Stop and Save");
+	click("Stop and Save");
+	await screen.findByText("Export Failed");
+	expect(screen.getByText("Disk full")).toBeTruthy();
+	expect(call).not.toHaveBeenCalledWith("export_command", { action: "retry" });
+	click("Open Folder");
+	await waitFor(() =>
+		expect(screen.getByText(label).hasAttribute("disabled")).toBe(false),
+	);
+	click(label);
+	await screen.findByText(/Saved Clean · Copy.wav/);
+	expect(call).toHaveBeenCalledWith("export_command", { action });
+});
+it("keeps RAW without offering an empty export", async () => {
+	phase = "recording";
+	outcome = { status: "empty" };
+	render(<App />);
+	await screen.findByText("Recording");
+	click("Stop");
+	await screen.findByText("No clean audio");
+	expect(screen.getByText(/Saved RAW/)).toBeTruthy();
+	expect(screen.queryByText("Retry")).toBeNull();
 });

@@ -4,7 +4,15 @@ import type { Preview, Span } from "./preview";
 import type { Reading } from "./useMicrophone";
 
 type Edit = "checkpoint" | "retake" | "extended";
+type Outcome =
+	| { status: "saved"; path: string; warning: string | null }
+	| { status: "empty" | "cancelled" }
+	| { status: "failed"; message: string }
+	| { status: "conflict"; path: string };
+export type ExportAction =
+	"retry" | "choose" | "open" | "replace" | "keep" | "cancel";
 type Snapshot = {
+	export: Outcome | null;
 	takes: {
 		confirmed: Span[];
 		rejected: Span[];
@@ -43,6 +51,7 @@ type Action =
 export function useRecording(ready: boolean) {
 	const [snapshot, setSnapshot] = useState<Snapshot>();
 	const [confirm, setConfirm] = useState(false);
+	const [exporting, setExporting] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const lock = useRef(false);
@@ -105,6 +114,7 @@ export function useRecording(ready: boolean) {
 		lock.current = true;
 		generation.current++;
 		setBusy(true);
+		setExporting(action === "stop" || action === "save_and_quit");
 		setError("");
 		try {
 			await pending.current;
@@ -118,9 +128,29 @@ export function useRecording(ready: boolean) {
 		} finally {
 			lock.current = false;
 			setBusy(false);
+			setExporting(false);
+		}
+	}
+	async function recover(action: ExportAction) {
+		if (lock.current || !snapshot) return;
+		lock.current = true;
+		setBusy(true);
+		setError("");
+		try {
+			const result = await invoke<Outcome | null>("export_command", { action });
+			if (action === "cancel")
+				setSnapshot({ ...snapshot, export: { status: "cancelled" } });
+			else if (result) setSnapshot({ ...snapshot, export: result });
+		} catch (e) {
+			setError(String(e));
+		} finally {
+			lock.current = false;
+			setBusy(false);
 		}
 	}
 	return {
+		recover,
+		exporting,
 		snapshot,
 		active,
 		confirm,

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { AudioLines, Folder, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ExportResult } from "./ExportResult";
 import { Microphone } from "./Microphone";
 import { clock, discardedTime, running } from "./preview";
 import { Controls, Statistics } from "./RecorderControls";
@@ -153,6 +154,7 @@ export function App() {
 										{raw.error}
 									</p>
 								)}
+								{saved && <ExportResult raw={raw} />}
 								{raw.snapshot?.phase === "stopped" && !testing && (
 									<p className="raw-path">
 										Saved RAW · {raw.snapshot.path} ·{" "}
@@ -172,7 +174,7 @@ export function App() {
 										}
 									>
 										<span />
-										{raw.busy ? "Starting…" : "Start Recording"}
+										{raw.busy && !saved ? "Starting…" : "Start Recording"}
 									</button>
 									<button
 										type="button"

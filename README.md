@@ -28,7 +28,7 @@ The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri
 
 ## Desktop app on macOS
 
-Milestone 5 records a continuous RAW WAV and saves checkpoints and retakes in session metadata. **Try Controls** simulates the same controls without opening the microphone. Sessions and Settings are placeholders. Clean WAV export is planned for milestone 6.
+Milestone 6 exports a Clean WAV automatically when recording stops. **Try Controls** simulates the same controls without opening the microphone. Sessions and Settings are placeholders. Session history and manual re-export are planned for milestone 7.
 
 Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
 
@@ -69,7 +69,7 @@ Select a microphone, stop any input monitoring and enter an optional session nam
 - **Pause** or **Space** releases the microphone and drains accepted frames. **Resume** or **Space** reopens the same device with the original format. Time spent paused adds no silence.
 - Input loss, a stalled input or buffer overflow pauses the session with a warning. Reconnect the original input and resume manually, or choose **Stop** to keep the captured audio.
 - **Stop** confirms the final open take, finalizes the interleaved 24-bit PCM WAV and displays its path. The RAW file retains every captured frame, including discarded takes.
-- Closing the window or quitting while recording or paused asks for confirmation. **Continue Recording** leaves the current state unchanged. **Stop and Save** finishes the RAW file before quitting.
+- Closing the window or quitting while recording or paused asks for confirmation. **Continue Recording** leaves the current state unchanged. **Stop and Save** waits for export before quitting. If export fails, the app stays open.
 
 The worker updates the WAV header and syncs audio before atomically replacing `session.json` approximately once a second and at state changes. Frame counts refer to complete multichannel frames. Recovery after an abrupt shutdown and disk capacity warnings are scheduled for milestone 10.
 
@@ -84,6 +84,14 @@ The worker updates the WAV header and syncs audio before atomically replacing `s
 
 These shortcuts work during recording and in **Try Controls** while the Recorder has focus, including while paused. Holding a key does not repeat the action. Press **A** repeatedly to discard one more confirmed block per press. **D** and **S** require at least one new frame. There is no undo.
 
-**Clean Audio** includes the open attempt and excludes discarded ranges. The timeline shows kept audio in green, discarded audio in red and checkpoints in amber. Stop retains the final statistics. The clean duration is a preview of the future export.
+**Clean Audio** includes the open attempt and excludes discarded ranges. The timeline shows kept audio in green, discarded audio in red and checkpoints in amber. Stop retains the final statistics. The clean duration matches the retained frame count.
 
 Each accepted edit updates `session.json`. Schema version 2 stores confirmed blocks, merged rejected ranges, the open attempt start and the retake count under `takes`. Ranges use RAW frame offsets with an exclusive end.
+
+### Automatic Clean export
+
+**Stop** writes `<name>-clean.wav` alongside `<name>-raw.wav` and displays both paths. Clean preserves the sample rate, channel count and 24-bit PCM format. When all frames have been discarded, **No clean audio** appears and the app keeps RAW and metadata only.
+
+- Checkpoints leave the samples unchanged. Retake and pause joins use short fades of up to 7 ms per side, clamped to the available audio. Retake fades adapt to nearby quiet frames. No silence is inserted. The join map in `session.json` uses Clean frame positions and records both reasons when a pause and retake coincide.
+- An existing destination offers **Cancel**, **Keep Both** (a numbered filename) and **Replace**. The app renders to a temporary file in the destination folder and checks the format and duration before publishing.
+- On **Export Failed**, use **Open Folder** to inspect the session, **Choose Destination** to save a separate WAV on macOS, or **Retry** to try the current destination again. The app never retries automatically. A successful retry after **Stop and Save** completes the quit request. **Cancel** abandons that request.
