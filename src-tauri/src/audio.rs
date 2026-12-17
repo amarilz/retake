@@ -1,4 +1,5 @@
-use retake_core::recording::{Command, Recording, Snapshot};
+use retake_core::recording::{Command, Editor, Recording, Snapshot};
+use retake_core::takes::Edit;
 use retake_core::{
     input::{self, Input},
     monitor::{Monitor, Reading},
@@ -11,7 +12,7 @@ use tauri::Manager;
 use tauri::State;
 
 #[derive(Default)]
-pub struct Audio(Mutex<InputState>, ExitGuard);
+pub struct Audio(Mutex<InputState>, ExitGuard, Mutex<Option<Editor>>);
 
 // The native event loop must not block behind a device open or disk flush.
 #[derive(Default)]
@@ -156,6 +157,7 @@ impl Audio {
         };
         let response = recording.request(command);
         if response.is_err() || command == Command::Stop {
+            *self.2.lock().map_err(|_| "Edit queue unavailable")? = None;
             state.recording = None;
             self.1.set(IDLE);
         }
@@ -196,7 +198,11 @@ pub async fn start_recording<R: tauri::Runtime>(
             }
             audio.1.set(ACTIVE);
             match Recording::start(root, title, id) {
-                Ok(worker) => state.recording = Some(worker),
+                Ok(worker) => {
+                    *audio.2.lock().map_err(|_| "Edit queue unavailable")? =
+                        Some(worker.editor.clone());
+                    state.recording = Some(worker);
+                }
                 Err(e) => {
                     audio.1.set(IDLE);
                     return Err(e);
@@ -207,6 +213,25 @@ pub async fn start_recording<R: tauri::Runtime>(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+// Separate from the transport lock: a slow status read or disk sync must
+// never delay the moment a key press is stamped.
+#[tauri::command]
+pub fn edit_recording(audio: State<'_, Audio>, action: String) -> Result<u64, String> {
+    let edit = match action.as_str() {
+        "checkpoint" => Edit::Checkpoint,
+        "retake" => Edit::Retake,
+        "extended" => Edit::Extended,
+        _ => return Err("Unknown edit".into()),
+    };
+    audio
+        .2
+        .lock()
+        .map_err(|_| "Edit queue unavailable")?
+        .as_ref()
+        .ok_or("Recording inactive")?
+        .submit(edit)
 }
 
 #[tauri::command]
@@ -265,5 +290,22 @@ mod tests {
             "Microphone request cancelled"
         );
         assert!(audio.0.lock().unwrap().monitor.is_none());
+    }
+
+    #[test]
+    fn edits_require_a_known_action_and_an_active_session() {
+        let app = crate::configure(tauri::test::mock_builder())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        for action in ["checkpoint", "retake", "extended"] {
+            assert_eq!(
+                edit_recording(app.state(), action.into()).unwrap_err(),
+                "Recording inactive"
+            );
+        }
+        assert_eq!(
+            edit_recording(app.state(), "undo".into()).unwrap_err(),
+            "Unknown edit"
+        );
     }
 }

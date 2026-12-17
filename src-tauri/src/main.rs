@@ -27,6 +27,7 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             audio::stop_monitor,
             audio::finish_test,
             audio::start_recording,
+            audio::edit_recording,
             audio::recording_command
         ])
 }
