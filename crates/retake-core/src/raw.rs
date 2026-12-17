@@ -32,7 +32,7 @@ pub struct Metadata {
     pub total_frames: u64,
     pub phase: Phase,
     pub takes: Takes,
-    pause_boundaries: Vec<u64>,
+    pub(crate) pause_boundaries: Vec<u64>,
 }
 
 pub struct Raw {
