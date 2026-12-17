@@ -25,3 +25,30 @@ npm run build
 ```
 
 The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri bridge. A browser-only preview reports “Recorder unavailable”.
+
+## Desktop app on macOS
+
+Milestone 1 displays the recorder connection state. “Ready” means the webview received a response from the Rust core. Audio capture and microphone prompts are planned for milestone 3.
+
+Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
+
+```sh
+# Start the development window and its Vite server
+npm run tauri -- dev
+
+# Build and launch the standalone macOS application
+npm run tauri -- build --bundles app
+open "target/release/bundle/macos/Retake Studio.app"
+```
+
+The bundle embeds the frontend. It runs without a browser, development server or internet connection. The microphone purpose string is supplied by `src-tauri/Info.plist`.
+
+### Rust checks
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+```
+
+The desktop test exercises the registered IPC handler using Tauri's mock runtime. For a full smoke test, close the development server and launch the bundled app offline. Confirm that the status settles on **Ready** instead of **Connecting…** or **Recorder unavailable**.

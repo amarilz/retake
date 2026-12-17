@@ -1,6 +1,44 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use retake_core::RecorderState;
+
+#[tauri::command]
+fn recorder_state() -> &'static str {
+    RecorderState::default().as_str()
+}
+
+fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    builder.invoke_handler(tauri::generate_handler![recorder_state])
+}
+
 fn main() {
-    println!(
-        "Retake Studio: {}",
-        retake_core::RecorderState::default().as_str()
-    );
+    configure(tauri::Builder::default())
+        .run(tauri::generate_context!())
+        .expect("failed to run Retake Studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::{ipc::CallbackFn, test, webview::InvokeRequest};
+
+    #[test]
+    fn recorder_state_round_trips_through_the_registered_ipc_handler() {
+        let app = super::configure(test::mock_builder())
+            .build(test::mock_context(test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let request = InvokeRequest {
+            cmd: "recorder_state".into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: Default::default(),
+            headers: Default::default(),
+            invoke_key: test::INVOKE_KEY.into(),
+        };
+        let response = test::get_ipc_response(&window, request).unwrap();
+        assert_eq!(response.deserialize::<String>().unwrap(), "ready");
+    }
 }

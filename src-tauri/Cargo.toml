@@ -6,3 +6,13 @@ license.workspace = true
 
 [dependencies]
 retake-core = { path = "../crates/retake-core" }
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
