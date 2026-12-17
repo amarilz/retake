@@ -202,7 +202,7 @@ footer {
 	color: var(--green);
 }
 .start {
-	margin: auto;
+	margin: 0;
 	min-width: 220px;
 	background: #f3f5f6;
 	color: #111315;
@@ -218,6 +218,9 @@ footer {
 }
 footer button {
 	height: 48px;
+}
+.raw-controls button {
+	min-width: 170px;
 }
 .controls button {
 	flex: 1 1 auto;
@@ -454,4 +457,43 @@ kbd {
 	.recorder:has(.mic) dl {
 		display: none;
 	}
+}
+.start-actions,
+.raw-controls {
+	display: flex;
+	justify-content: center;
+	gap: 12px;
+}
+.raw-path {
+	font:
+		12px ui-monospace,
+		Menlo,
+		monospace;
+	text-align: center;
+	overflow-wrap: anywhere;
+	margin-bottom: 8px;
+	user-select: text;
+}
+.raw-path:not(.testing) {
+	color: var(--muted);
+}
+dialog {
+	margin: auto;
+	max-width: 94%;
+	background: #191d20;
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	padding: 24px;
+	color: white;
+}
+dialog::backdrop {
+	background: #0009;
+}
+dialog h2 {
+	font-size: 20px;
+	font-weight: 600;
+}
+dialog p {
+	margin: 14px 0 24px;
+	color: var(--muted);
 }

@@ -28,7 +28,7 @@ The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri
 
 ## Desktop app on macOS
 
-Milestone 3 adds real input monitoring and a temporary microphone test. **Start Recording** still runs the synthetic retake preview until durable recording lands in milestone 4. Sessions and Settings are placeholders.
+Milestone 4 records a continuous RAW WAV on disk. **Try Controls** opens a separate simulation of the upcoming retake controls. Sessions and Settings are placeholders. Clean WAV export is planned for milestone 6.
 
 Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
 
@@ -62,6 +62,17 @@ The desktop test exercises the registered IPC handler using Tauri's mock runtime
 
 macOS requests microphone access on first use. If access is denied, enable Retake Studio in System Settings → Privacy & Security → Microphone. Check the actual input name before testing an external microphone. The system may report a headset name for a jack input.
 
+### Record a RAW session
+
+Select a microphone, stop any input monitoring and enter an optional session name. **Start Recording** opens the selected device and creates a new directory in `~/Music/Retake Studio` on macOS. Blank names use local date and time. The app adds a numeric suffix if the directory already exists.
+
+- **Pause** or **Space** releases the microphone and drains accepted frames. **Resume** or **Space** reopens the same device with the original format. Time spent paused adds no silence.
+- Input loss, a stalled input or buffer overflow pauses the session with a warning. Reconnect the original input and resume manually, or choose **Stop** to keep the captured audio.
+- **Stop** finalizes the interleaved 24-bit PCM WAV and displays its path. No edits or discards are applied.
+- Closing the window or quitting while recording or paused asks for confirmation. **Continue Recording** leaves the current state unchanged. **Stop and Save** finishes the RAW file before quitting.
+
+The worker updates the WAV header and syncs audio before atomically replacing `session.json` approximately once a second and at state changes. Frame counts refer to complete multichannel frames. Recovery after an abrupt shutdown and disk capacity warnings are scheduled for milestone 10.
+
 ### Recorder preview shortcuts
 
 | Key | Action |
@@ -71,4 +82,4 @@ macOS requests microphone access on first use. If access is denied, enable Retak
 | D | Confirm the open take |
 | Space | Pause or resume |
 
-Shortcuts only work in the focused Recorder during a preview, including while paused. Holding a key does not repeat the action. The clean timer includes the open take. Stop retains the final preview statistics until the next start.
+The table applies to **Try Controls** while the Recorder has focus, including while paused. Only Space is available during actual RAW capture. Holding a key does not repeat the action. The clean timer includes the open take. Stop retains the final preview statistics until the next start.

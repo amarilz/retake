@@ -15,11 +15,13 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Microphone } from "./Microphone";
-import { clock, discardedTime, enabled, running } from "./preview";
+import { clock, discardedTime, enabled, initial, running } from "./preview";
+import { RecordingPanel } from "./RecordingPanel";
 import { Signal } from "./Signal";
 import { keys, useShortcuts } from "./shortcuts";
 import { useMicrophone } from "./useMicrophone";
 import { usePreview } from "./usePreview";
+import { useRecording } from "./useRecording";
 
 const pages = [
 	["Recorder", AudioLines],
@@ -31,10 +33,22 @@ export function App() {
 	const [connection, setConnection] = useState("Connecting…");
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
-	const { session: s, dispatch, feedback } = usePreview();
-	const active = running(s);
+	const { session: preview, dispatch, feedback } = usePreview();
+	const active = running(preview);
 	const mic = useMicrophone(connection === "Ready");
 	const testing = mic.phase !== "off";
+	const raw = useRecording(connection === "Ready");
+	const saved = raw.snapshot?.phase === "stopped" && !active && !testing;
+	const s =
+		saved && raw.snapshot
+			? {
+					...initial(),
+					phase: "stopped" as const,
+					total: raw.snapshot.reading.elapsed_ms,
+					since: raw.snapshot.reading.elapsed_ms,
+				}
+			: preview;
+	const locked = active || testing || raw.active || raw.busy;
 	const focused = useShortcuts(active, dispatch);
 	const paused = s.phase === "paused";
 	const lost = discardedTime(s);
@@ -71,7 +85,7 @@ export function App() {
 							type="button"
 							key={label}
 							aria-current={page === label ? "page" : undefined}
-							disabled={(active || testing) && label !== "Recorder"}
+							disabled={locked && label !== "Recorder"}
 							onClick={() => setPage(label)}
 						>
 							<Icon size={16} />
@@ -80,12 +94,14 @@ export function App() {
 					))}
 				</nav>
 			</header>
-			{page !== "Recorder" ? (
+			{raw.active ? (
+				<RecordingPanel raw={raw} />
+			) : page !== "Recorder" ? (
 				<main className="empty">
 					<h1>{page}</h1>
 					<p>
 						{page === "Sessions"
-							? "Preview sessions are not saved."
+							? "Session history is not available yet. RAW files are saved in Music/Retake Studio."
 							: "Settings are unavailable in this preview."}
 					</p>
 					<button type="button" onClick={() => setPage("Recorder")}>
@@ -108,7 +124,9 @@ export function App() {
 						<span className="preview">
 							{testing
 								? "Microphone · Temporary only"
-								: "Preview · No audio saved"}
+								: active
+									? "Preview · No audio saved"
+									: "RAW · 24-bit PCM"}
 						</span>
 					</div>
 					{!active && <Microphone mic={mic} />}
@@ -133,9 +151,12 @@ export function App() {
 											: "Stopped"}
 						</output>
 						<div className="digits">{clock(s.total - lost, true)}</div>
-						<span>Clean Audio</span>
+						<span>{saved ? "RAW Duration" : "Clean Audio"}</span>
 					</div>
-					<Signal session={s} reading={mic.reading} />
+					<Signal
+						session={s}
+						reading={saved ? raw.snapshot?.reading : mic.reading}
+					/>
 					<dl>
 						{stats.map(([label, value, Icon]) => (
 							<div key={label}>
@@ -177,15 +198,45 @@ export function App() {
 								))}
 							</div>
 						) : (
-							<button
-								type="button"
-								className="start"
-								disabled={testing || connection !== "Ready"}
-								onClick={() => dispatch("start")}
-							>
-								<span />
-								Start Recording
-							</button>
+							<>
+								{raw.error && (
+									<p role="alert" className="raw-path testing">
+										{raw.error}
+									</p>
+								)}
+								{raw.snapshot?.phase === "stopped" && !testing && (
+									<p className="raw-path">
+										Saved RAW · {raw.snapshot.path} ·{" "}
+										{clock(raw.snapshot.reading.elapsed_ms, true)}{" "}
+										{raw.snapshot.warning}
+									</p>
+								)}
+								<div className="start-actions">
+									<button
+										type="button"
+										className="start"
+										disabled={
+											testing || raw.busy || !mic.id || connection !== "Ready"
+										}
+										onClick={() =>
+											raw.command("start", { id: mic.id, title: name })
+										}
+									>
+										<span />
+										{raw.busy ? "Starting…" : "Start Recording"}
+									</button>
+									<button
+										type="button"
+										disabled={testing || raw.busy || connection !== "Ready"}
+										onClick={() => {
+											raw.clearSaved();
+											dispatch("start");
+										}}
+									>
+										Try Controls
+									</button>
+								</div>
+							</>
 						)}
 					</footer>
 				</main>

@@ -57,7 +57,7 @@ it("retains the title across navigation and locks other pages until Stop", async
 	});
 	click("Sessions");
 	click("Back to Recorder");
-	click("Start Recording");
+	click("Try Controls");
 	expect(screen.getByRole("heading").textContent).toBe("Episode 1");
 	expect(button("Sessions").disabled).toBe(true);
 	expect(button("Extended Retake").disabled).toBe(true);
@@ -76,7 +76,7 @@ it("retains the title across navigation and locks other pages until Stop", async
 it("updates both canvases and feedback alongside the timer", async () => {
 	await ready();
 	expect(document.querySelectorAll("canvas")).toHaveLength(2);
-	click("Start Recording");
+	click("Try Controls");
 	tick(2000);
 	expect(screen.getByText("00:00:02")).toBeTruthy();
 	click("Retake");
@@ -89,7 +89,7 @@ it("updates both canvases and feedback alongside the timer", async () => {
 it("shows key hints, ignores repeat and accepts rapid distinct presses", async () => {
 	await ready();
 	fireEvent.keyDown(screen.getByLabelText("Session name"), { key: " " });
-	click("Start Recording");
+	click("Try Controls");
 	for (const key of ["A", "S", "D", "Space"])
 		expect(screen.getByText(key)).toBeTruthy();
 	tick(1000);
@@ -108,7 +108,7 @@ it("shows key hints, ignores repeat and accepts rapid distinct presses", async (
 });
 it("keeps capturing on blur and ignores keys until focus returns", async () => {
 	await ready();
-	click("Start Recording");
+	click("Try Controls");
 	fireEvent.blur(window);
 	expect(screen.getByText(/Shortcuts inactive/)).toBeTruthy();
 	fireEvent.keyDown(window, { key: " " });
@@ -122,7 +122,7 @@ it("keeps capturing on blur and ignores keys until focus returns", async () => {
 });
 it("ignores typing even while shortcuts are enabled", async () => {
 	await ready();
-	click("Start Recording");
+	click("Try Controls");
 	tick(1000);
 	const input = document.createElement("input");
 	document.body.append(input);
