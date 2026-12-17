@@ -98,7 +98,7 @@ export function Signal({ session: s }: { session: Preview }) {
 					<span>Input waveform</span>
 					<span>12 s · Simulated</span>
 				</div>
-				<div style={{ height: "clamp(72px, 16vh, 185px)" }}>
+				<div className="wave">
 					<Plot
 						label="Simulated input waveform"
 						paint={(ctx, w, h) => paintWave(ctx, w, h, time)}

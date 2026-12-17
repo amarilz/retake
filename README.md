@@ -52,3 +52,14 @@ cargo test --locked --workspace
 ```
 
 The desktop test exercises the registered IPC handler using Tauri's mock runtime. For a full smoke test, close the development server and launch the bundled app offline. Confirm that the status settles on **Ready** instead of **Connecting…** or **Recorder unavailable**.
+
+### Recorder preview shortcuts
+
+| Key | Action |
+| --- | --- |
+| A | Discard the open take and the last confirmed block |
+| S | Discard the open take |
+| D | Confirm the open take |
+| Space | Pause or resume |
+
+Shortcuts only work in the focused Recorder during a preview, including while paused. Holding a key does not repeat the action. The clean timer includes the open take. Stop retains the final preview statistics until the next start.

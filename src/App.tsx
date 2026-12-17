@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from "react";
 import { clock, discardedTime, enabled, running } from "./preview";
 import { Signal } from "./Signal";
+import { keys, useShortcuts } from "./shortcuts";
 import { usePreview } from "./usePreview";
 
 const pages = [
@@ -30,6 +31,7 @@ export function App() {
 	const [name, setName] = useState("");
 	const { session: s, dispatch, feedback } = usePreview();
 	const active = running(s);
+	const focused = useShortcuts(active, dispatch);
 	const paused = s.phase === "paused";
 	const lost = discardedTime(s);
 	useEffect(() => {
@@ -128,20 +130,30 @@ export function App() {
 					</dl>
 					<footer>
 						<div aria-live="polite" className="feedback">
-							{feedback?.text}
+							{active && !focused ? (
+								<span className="warning">
+									Shortcuts inactive · Focus this window to resume
+								</span>
+							) : (
+								feedback?.text
+							)}
 						</div>
 						{active ? (
-							<div className="controls">
+							<div className="controls" data-focused={focused}>
 								{controls.map(([action, label, Icon]) => (
 									<button
 										key={action}
+										aria-label={label}
+										aria-keyshortcuts={keys[action]}
 										data-action={action}
+										data-flash={action === feedback?.action}
 										type="button"
 										disabled={!enabled(s, action)}
 										onClick={() => dispatch(action)}
 									>
 										<Icon size={17} />
 										{label}
+										{keys[action] && <kbd>{keys[action]}</kbd>}
 									</button>
 								))}
 							</div>

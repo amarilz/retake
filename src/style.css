@@ -232,6 +232,9 @@ footer button {
 	background: #18322a;
 	border-color: #295141;
 }
+.wave {
+	height: clamp(72px, 16vh, 185px);
+}
 @media (max-width: 760px) {
 	nav {
 		gap: 0;
@@ -265,7 +268,7 @@ footer button {
 		font-size: 16px;
 	}
 }
-@media (max-height: 600px) {
+@media (max-height: 635px) {
 	.recorder {
 		gap: 8px;
 		padding: 10px 0;
@@ -287,5 +290,107 @@ footer button {
 	}
 	.digits {
 		font-size: 34px;
+	}
+}
+kbd {
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 18px;
+	border: 1px solid #ffffff38;
+	border-radius: 4px;
+	padding: 0 5px;
+	color: #d4d7da;
+	background: #ffffff09;
+}
+[data-focused="false"] kbd {
+	opacity: 0.35;
+}
+.warning {
+	color: #ffcb73;
+}
+@keyframes confirm {
+	from {
+		box-shadow: inset 0 0 0 2px currentColor;
+		filter: brightness(1.7);
+	}
+	to {
+		box-shadow: none;
+		filter: none;
+	}
+}
+[data-flash="true"] {
+	animation: confirm 0.35s ease-out;
+}
+@media (max-width: 900px) {
+	.controls svg {
+		display: none;
+	}
+}
+@media (min-height: 800px) {
+	.recorder {
+		justify-content: space-evenly;
+	}
+	footer {
+		margin-top: 0;
+	}
+}
+@media (max-height: 540px) {
+	header {
+		height: 40px;
+	}
+	nav button {
+		padding: 5px 8px;
+	}
+	.recorder {
+		min-height: calc(100vh - 40px);
+		padding: 4px 0;
+		gap: 4px;
+	}
+	.session {
+		height: 26px;
+	}
+	.session input {
+		padding: 4px 10px;
+	}
+	.signal {
+		gap: 2px;
+		padding: 4px 10px;
+	}
+	.wave {
+		height: 38px;
+	}
+	.timeline {
+		gap: 0;
+	}
+	.digits {
+		font-size: 30px;
+	}
+	dl {
+		padding: 5px 0;
+	}
+	dd {
+		margin-top: 0;
+		font-size: 15px;
+	}
+	footer {
+		padding: 2px 0;
+	}
+	.feedback {
+		height: 21px;
+	}
+	.controls {
+		gap: 4px;
+	}
+}
+@media (max-height: 390px) {
+	.recorder {
+		gap: 2px;
+		padding: 2px 0;
+	}
+	.wave {
+		height: 32px;
+	}
+	footer button {
+		height: 32px;
 	}
 }

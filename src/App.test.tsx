@@ -85,3 +85,48 @@ it("updates both canvases and feedback alongside the timer", async () => {
 	tick(2000);
 	expect(screen.queryByText(/s discarded/)).toBeNull();
 });
+
+it("shows key hints, ignores repeat and accepts rapid distinct presses", async () => {
+	await ready();
+	fireEvent.keyDown(screen.getByLabelText("Session name"), { key: " " });
+	click("Start Recording");
+	for (const key of ["A", "S", "D", "Space"])
+		expect(screen.getByText(key)).toBeTruthy();
+	tick(1000);
+	fireEvent.keyDown(window, { key: "d" });
+	tick(1000);
+	fireEvent.keyDown(window, { key: "d" });
+	fireEvent.keyDown(window, { key: " " });
+	fireEvent.keyDown(window, { key: "a", repeat: true });
+	fireEvent.keyDown(window, { key: "a", metaKey: true });
+	fireEvent.keyDown(window, { key: "s" });
+	expect(screen.getByText("Retakes").nextElementSibling?.textContent).toBe("0");
+	for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: "a" });
+	expect(screen.getByText("Retakes").nextElementSibling?.textContent).toBe("2");
+	expect(button("Extended Retake").disabled).toBe(true);
+	expect(screen.getByText("Paused")).toBeTruthy();
+});
+it("keeps capturing on blur and ignores keys until focus returns", async () => {
+	await ready();
+	click("Start Recording");
+	fireEvent.blur(window);
+	expect(screen.getByText(/Shortcuts inactive/)).toBeTruthy();
+	fireEvent.keyDown(window, { key: " " });
+	tick(2000);
+	expect(screen.getByText("00:00:02")).toBeTruthy();
+	fireEvent.focus(window);
+	expect(screen.queryByText(/Shortcuts inactive/)).toBeNull();
+	fireEvent.keyDown(window, { key: "s" });
+	expect(screen.getByText("00:00:00")).toBeTruthy();
+	expect(button("Retake").dataset.flash).toBe("true");
+});
+it("ignores typing even while shortcuts are enabled", async () => {
+	await ready();
+	click("Start Recording");
+	tick(1000);
+	const input = document.createElement("input");
+	document.body.append(input);
+	fireEvent.keyDown(input, { key: "s" });
+	input.remove();
+	expect(screen.getByText("00:00:01")).toBeTruthy();
+});
