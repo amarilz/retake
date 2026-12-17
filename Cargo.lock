@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
-name = "retake"
+name = "retake-core"
 version = "0.1.0"
+
+[[package]]
+name = "retake-desktop"
+version = "0.1.0"
+dependencies = [
+ "retake-core",
+]
