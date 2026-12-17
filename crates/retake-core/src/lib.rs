@@ -4,6 +4,7 @@ pub mod meter;
 pub mod monitor;
 pub mod raw;
 pub mod recording;
+pub mod takes;
 
 /// Initial recorder state before capture starts.
 #[derive(Debug, Default, PartialEq, Eq)]

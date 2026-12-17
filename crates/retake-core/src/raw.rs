@@ -1,4 +1,5 @@
 //! A single append-only PCM file and its last durable session snapshot.
+use crate::takes::{Edit, Takes};
 use chrono::Local;
 use hound::{SampleFormat, WavSpec, WavWriter};
 use serde::Serialize;
@@ -30,6 +31,7 @@ pub struct Metadata {
     bits_per_sample: u16,
     pub total_frames: u64,
     pub phase: Phase,
+    pub takes: Takes,
     pause_boundaries: Vec<u64>,
 }
 
@@ -111,7 +113,8 @@ impl Raw {
         let writer =
             WavWriter::new(BufWriter::with_capacity(65536, file), spec).map_err(message)?;
         let metadata = Metadata {
-            schema_version: 1,
+            schema_version: 2,
+            takes: Takes::default(),
             id,
             title,
             created_at: now.to_rfc3339(),
@@ -166,6 +169,17 @@ impl Raw {
         self.sync.sync_all().map_err(message)?;
         Self::persist(&self.directory, &self.metadata)
     }
+    pub fn edit(&mut self, edit: Edit, at: u64) -> Result<Option<u64>, String> {
+        if at > self.metadata.total_frames {
+            return Err("Edit exceeds captured audio".into());
+        }
+        let applied = self.metadata.takes.apply(edit, at);
+        if applied.is_some() {
+            self.flush()?;
+        }
+        Ok(applied)
+    }
+
     pub fn pause(&mut self) -> Result<(), String> {
         self.metadata.phase = Phase::Paused;
         self.flush()
@@ -182,6 +196,9 @@ impl Raw {
         self.flush()
     }
     pub fn finish(mut self) -> Result<(), String> {
+        self.metadata
+            .takes
+            .apply(Edit::Checkpoint, self.metadata.total_frames);
         self.writer.finalize().map_err(message)?;
         self.sync.sync_all().map_err(message)?;
         self.metadata.phase = Phase::Stopped;

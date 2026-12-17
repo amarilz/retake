@@ -48,3 +48,42 @@ fn mono_defaults_and_stop_during_pause() {
     assert_eq!(wav.duration(), 44100);
     assert_eq!(wav.spec().sample_rate, 44100);
 }
+
+#[test]
+fn edits_are_durable_and_never_rewrite_audio() {
+    use retake_core::takes::Edit::*;
+    let root = tempfile::tempdir().unwrap();
+    let mut raw = Raw::create(root.path(), "takes", 48000, 2).unwrap();
+    let path = raw.path();
+    raw.append(&(0..640).map(|i| i as f32 / 640.).collect::<Vec<_>>())
+        .unwrap();
+    raw.pause().unwrap();
+    let original = fs::read(&path).unwrap();
+    let read = || -> Value {
+        serde_json::from_slice(&fs::read(path.with_file_name("session.json")).unwrap()).unwrap()
+    };
+    assert!(raw.edit(Retake, 321).is_err());
+    for (command, at) in [
+        (Checkpoint, 100),
+        (Checkpoint, 200),
+        (Retake, 230),
+        (Retake, 260),
+        (Extended, 280),
+    ] {
+        assert!(raw.edit(command, at).unwrap().is_some());
+        assert_eq!(read()["takes"]["attempt_start"], at);
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+    raw.finish().unwrap();
+    assert_eq!(fs::read(path.as_path()).unwrap(), original);
+    let takes = &read()["takes"];
+    assert_eq!(takes["retakes"], 3);
+    assert_eq!(
+        takes["rejected"],
+        serde_json::json!([{"start":100,"end":280}])
+    );
+    assert_eq!(
+        takes["confirmed"],
+        serde_json::json!([{"start":0,"end":100},{"start":280,"end":320}])
+    );
+}
