@@ -418,6 +418,14 @@ kbd {
 	white-space: nowrap;
 	min-height: 32px;
 }
+.library button {
+	color: #e6eaed;
+	font-size: 13px;
+	padding: 8px 11px;
+}
+.library > button {
+	justify-self: start;
+}
 .mic button:last-child {
 	color: var(--green);
 }
@@ -492,4 +500,77 @@ dialog h2 {
 dialog p {
 	margin: 14px 0 24px;
 	color: var(--muted);
+}
+
+.library {
+	padding: 26px 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	color: var(--muted);
+}
+.library h1,
+.library h2 {
+	color: #f2f4f6;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.library h1 {
+	font-size: 24px;
+}
+.library h2 {
+	font-size: 17px;
+}
+.library article {
+	background: #191d20;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	padding: 18px;
+}
+.library time {
+	font-size: 13px;
+}
+.session-state {
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 3px 8px;
+	white-space: nowrap;
+	font-size: 12px;
+	color: #ffcb73;
+}
+.session-state[data-state="Ready"] {
+	color: var(--green);
+	background: #19362c;
+}
+.library .issue,
+.library [role="alert"],
+.session-state[data-state="Damaged"] {
+	color: var(--red);
+	overflow-wrap: anywhere;
+}
+.session-details,
+.durations {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	flex-wrap: wrap;
+}
+.session-details {
+	margin-top: 16px;
+	justify-content: space-between;
+}
+.durations {
+	gap: 24px;
+	font-size: 12px;
+}
+.durations b {
+	display: block;
+	color: white;
+	font:
+		15px ui-monospace,
+		Menlo,
+		monospace;
+}
+.library input {
+	color: white;
 }

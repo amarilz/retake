@@ -55,6 +55,7 @@ it("retains the title across navigation and locks other pages until Stop", async
 	fireEvent.change(screen.getByLabelText("Session name"), {
 		target: { value: "Episode 1" },
 	});
+	vi.mocked(invoke).mockResolvedValueOnce([]);
 	click("Sessions");
 	click("Back to Recorder");
 	click("Try Controls");

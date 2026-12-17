@@ -6,6 +6,7 @@ import { Microphone } from "./Microphone";
 import { clock, discardedTime, running } from "./preview";
 import { Controls, Statistics } from "./RecorderControls";
 import { RecordingPanel } from "./RecordingPanel";
+import { Sessions } from "./Sessions";
 import { Signal } from "./Signal";
 import { useShortcuts } from "./shortcuts";
 import { useMicrophone } from "./useMicrophone";
@@ -66,14 +67,12 @@ export function App() {
 			</header>
 			{raw.active ? (
 				<RecordingPanel raw={raw} />
+			) : page === "Sessions" ? (
+				<Sessions back={() => setPage("Recorder")} />
 			) : page !== "Recorder" ? (
 				<main className="empty">
 					<h1>{page}</h1>
-					<p>
-						{page === "Sessions"
-							? "Session history is not available yet. RAW files are saved in Music/Retake Studio."
-							: "Settings are unavailable in this preview."}
-					</p>
+					<p>Settings are unavailable in this preview.</p>
 					<button type="button" onClick={() => setPage("Recorder")}>
 						Back to Recorder
 					</button>
