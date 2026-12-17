@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+#[cfg(target_os = "macos")]
+mod menu;
 use retake_core::RecorderState;
 use tauri::Manager;
 
@@ -30,7 +32,10 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
 }
 
 fn main() {
-    configure(tauri::Builder::default())
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = menu::install(builder);
+    configure(builder)
         .build(tauri::generate_context!())
         .expect("failed to build Retake Studio")
         .run(|app, event| match event {

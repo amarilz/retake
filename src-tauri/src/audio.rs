@@ -228,6 +228,18 @@ pub async fn recording_command<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_quit_routes_active_sessions_to_confirmation_only() {
+        let audio = Audio::default();
+        assert!(crate::menu::should_exit("retake-quit", &audio));
+        audio.1.set(ACTIVE);
+        assert!(!crate::menu::should_exit("edit", &audio));
+        assert!(!audio.1.pending());
+        assert!(!crate::menu::should_exit("retake-quit", &audio));
+        assert!(audio.1.pending());
+    }
+
     #[test]
     fn closing_is_guarded_until_successful_stop_or_cancellation() {
         let guard = ExitGuard::default();
