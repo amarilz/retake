@@ -2,6 +2,7 @@
 
 mod audio;
 use retake_core::RecorderState;
+use tauri::Manager;
 
 #[tauri::command]
 fn recorder_state() -> &'static str {
@@ -11,6 +12,11 @@ fn recorder_state() -> &'static str {
 fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .manage(audio::Audio::default())
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                let _ = webview.state::<audio::Audio>().reset();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             recorder_state,
             audio::list_inputs,
