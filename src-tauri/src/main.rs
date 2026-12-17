@@ -23,6 +23,8 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
         .invoke_handler(tauri::generate_handler![
             recorder_state,
             audio::list_inputs,
+            audio::list_sessions,
+            audio::session_command,
             audio::start_monitor,
             audio::read_monitor,
             audio::stop_monitor,

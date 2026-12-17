@@ -191,11 +191,7 @@ pub async fn start_recording<R: tauri::Runtime>(
         .await
         .map_err(|e| e.to_string())??;
     tauri::async_runtime::spawn_blocking(move || {
-        let root = app
-            .path()
-            .audio_dir()
-            .map_err(|e| e.to_string())?
-            .join("Retake Studio");
+        let root = recording_root(&app)?;
         let audio = app.state::<Audio>();
         {
             let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
@@ -287,9 +283,98 @@ pub async fn export_command<R: tauri::Runtime>(
     .await
     .map_err(|e| e.to_string())?
 }
+
+fn recording_root<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<std::path::PathBuf, String> {
+    Ok(app
+        .path()
+        .audio_dir()
+        .map_err(|e| e.to_string())?
+        .join("Retake Studio"))
+}
+
+#[tauri::command]
+pub async fn list_sessions<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<retake_core::library::Entry>, String> {
+    let root = recording_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || retake_core::library::scan(&root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn session_command<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    folder: String,
+    action: String,
+    title: Option<String>,
+) -> Result<Option<Outcome>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = recording_root(&app)?;
+        let audio = app.state::<Audio>();
+        audio.library_action(&root, &folder, &action, title.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+impl Audio {
+    fn library_action(
+        &self,
+        root: &std::path::Path,
+        folder: &str,
+        action: &str,
+        title: Option<&str>,
+    ) -> Result<Option<Outcome>, String> {
+        use retake_core::library;
+        let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
+        if state.recording.is_some() {
+            return Err("Recording in progress".into());
+        }
+        match action {
+            "open" => crate::recovery::open_folder(&library::folder(root, folder)?)?,
+            "rename" => library::rename(root, folder, title.ok_or("Missing title")?)?,
+            "export" => {
+                let (job, suggested) = library::manual_export(root, folder)?;
+                let mut recovery = Recovery::manual(job, suggested);
+                self.1.set(ACTIVE);
+                let result = recovery.handle("choose");
+                self.1.set(IDLE);
+                let (outcome, _) = result?;
+                if outcome.is_some() {
+                    state.recovery = Some(recovery);
+                }
+                return Ok(outcome);
+            }
+            _ => return Err("Unknown session action".into()),
+        }
+        Ok(None)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn library_rejects_unscoped_actions_and_missing_titles() {
+        let audio = Audio::default();
+        let root = std::path::Path::new("/unused");
+        for action in ["open", "export", "rename", "replace"] {
+            assert!(
+                audio
+                    .library_action(root, "../outside", action, Some("Title"))
+                    .is_err()
+            );
+        }
+        assert_eq!(
+            audio
+                .library_action(root, "session", "rename", None)
+                .unwrap_err(),
+            "Missing title"
+        );
+        assert!(!audio.confirm_close());
+    }
     #[cfg(target_os = "macos")]
     #[test]
     fn mac_quit_routes_active_sessions_to_confirmation_only() {

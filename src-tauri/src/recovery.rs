@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 pub struct Recovery {
     job: Export,
+    suggested: PathBuf,
     destination: Option<PathBuf>,
     conflict: bool,
     quit: bool,
@@ -19,10 +20,20 @@ pub fn complete(result: &Outcome) -> bool {
 impl Recovery {
     pub fn new(job: Export, result: &Outcome, quit: bool) -> Self {
         Self {
+            suggested: job.clean.clone(),
             job,
             destination: None,
             conflict: matches!(result, Outcome::Conflict { .. }),
             quit,
+        }
+    }
+    pub fn manual(job: Export, suggested: PathBuf) -> Self {
+        Self {
+            job,
+            suggested,
+            destination: None,
+            conflict: false,
+            quit: false,
         }
     }
     pub fn handle(&mut self, action: &str) -> Result<(Option<Outcome>, bool), String> {
@@ -37,7 +48,7 @@ impl Recovery {
                 return Ok((None, false));
             }
             "choose" => {
-                let Some(path) = choose(&self.job.clean)? else {
+                let Some(path) = choose(&self.suggested)? else {
                     return Ok((None, false));
                 };
                 self.destination = Some(path);
@@ -91,7 +102,7 @@ fn choose(_: &Path) -> Result<Option<PathBuf>, String> {
     Err("Destination picker requires macOS".into())
 }
 
-fn open_folder(path: &Path) -> Result<(), String> {
+pub(crate) fn open_folder(path: &Path) -> Result<(), String> {
     let tool = if cfg!(target_os = "macos") {
         "/usr/bin/open"
     } else if cfg!(windows) {
