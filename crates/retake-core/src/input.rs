@@ -109,7 +109,7 @@ impl Sender {
 }
 
 pub struct Capture {
-    _stream: cpal::Stream,
+    stream: Option<cpal::Stream>,
     fault: Arc<AtomicU8>,
     consumer: HeapCons<f32>,
     pub rate: u32,
@@ -151,7 +151,7 @@ impl Capture {
         .map_err(|e| format!("Cannot open microphone: {e}"))?;
         stream.play().map_err(|e| e.to_string())?;
         Ok(Self {
-            _stream: stream,
+            stream: Some(stream),
             fault,
             consumer,
             rate,
@@ -160,16 +160,56 @@ impl Capture {
         })
     }
 
+    pub(crate) fn close(&mut self) {
+        // Release the producer before draining all frames already accepted.
+        drop(self.stream.take());
+    }
+
     pub fn read(&mut self, buffer: &mut [f32]) -> Result<usize, String> {
-        match self.fault.load(Ordering::Acquire) {
-            OVERFLOW => Err("Input buffer overflow. Restart monitoring.".into()),
-            LOST => Err("Microphone disconnected or input stream failed.".into()),
-            _ => {
-                let n = buffer.len().min(self.consumer.occupied_len());
-                Ok(self
-                    .consumer
-                    .pop_slice(&mut buffer[..n - n % self.channels as usize]))
+        let fault = self.fault.load(Ordering::Acquire);
+        let n = buffer.len().min(self.consumer.occupied_len());
+        if n > 0 {
+            return Ok(self
+                .consumer
+                .pop_slice(&mut buffer[..n - n % self.channels as usize]));
+        }
+        match fault {
+            OVERFLOW => {
+                Err("Input buffer overflow. The last audio block could not be captured.".into())
             }
+            LOST => Err("Microphone disconnected or input stream failed.".into()),
+            _ => Ok(0),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn synthetic(
+        rate: u32,
+        channels: u16,
+        data: &[f32],
+        capacity: usize,
+        lost: bool,
+    ) -> Self {
+        let (producer, consumer) = HeapRb::new(capacity).split();
+        let fault = Arc::new(AtomicU8::new(0));
+        let mut sender = Sender {
+            producer,
+            channels: channels.into(),
+            fault: fault.clone(),
+        };
+        for frame in data.chunks(channels.into()) {
+            sender.send(frame);
+        }
+        if lost {
+            fault.store(LOST, Ordering::Release);
+        }
+        Self {
+            stream: None,
+            consumer,
+            fault,
+            rate,
+            channels,
+            format: "f32".into(),
         }
     }
 }
