@@ -1,17 +1,46 @@
+use retake_core::recording::{Command, Recording, Snapshot};
 use retake_core::{
     input::{self, Input},
     monitor::{Monitor, Reading},
 };
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicU8, Ordering},
+};
+use tauri::Manager;
 use tauri::State;
 
 #[derive(Default)]
-pub struct Audio(Mutex<InputState>);
+pub struct Audio(Mutex<InputState>, ExitGuard);
+
+// The native event loop must not block behind a device open or disk flush.
+#[derive(Default)]
+struct ExitGuard(AtomicU8);
+const IDLE: u8 = 0;
+const ACTIVE: u8 = 1;
+const CONFIRM: u8 = 2;
+
+impl ExitGuard {
+    fn ask(&self) -> bool {
+        self.0
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |phase| {
+                (phase != IDLE).then_some(CONFIRM)
+            })
+            .is_ok()
+    }
+    fn pending(&self) -> bool {
+        self.0.load(Ordering::Acquire) == CONFIRM
+    }
+    fn set(&self, value: u8) {
+        self.0.store(value, Ordering::Release);
+    }
+}
 
 #[derive(Default)]
 struct InputState {
     generation: u64,
     monitor: Option<Monitor>,
+    recording: Option<Recording>,
 }
 
 impl Audio {
@@ -30,7 +59,7 @@ impl Audio {
         if state.generation != generation {
             return Err("Microphone request cancelled".into());
         }
-        if state.monitor.is_some() {
+        if state.monitor.is_some() || state.recording.is_some() {
             return Err("Microphone already active".into());
         }
         state.monitor = Some(Monitor::start(id, test)?);
@@ -104,9 +133,114 @@ pub async fn finish_test(audio: State<'_, Audio>) -> Result<tauri::ipc::Response
     Ok(tauri::ipc::Response::new(monitor.take_clip()?))
 }
 
+impl Audio {
+    pub fn confirm_close(&self) -> bool {
+        self.1.ask()
+    }
+
+    fn command(&self, action: &str) -> Result<Option<(Snapshot, bool)>, String> {
+        let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
+        let Some(recording) = state.recording.as_mut() else {
+            return Ok(None);
+        };
+        let command = match action {
+            "status" => Command::Status,
+            "pause" => Command::Pause,
+            "resume" => Command::Resume,
+            "cancel_close" => {
+                self.1.set(ACTIVE);
+                Command::Status
+            }
+            "stop" | "save_and_quit" => Command::Stop,
+            _ => return Err("Unknown recorder action".into()),
+        };
+        let response = recording.request(command);
+        if response.is_err() || command == Command::Stop {
+            state.recording = None;
+            self.1.set(IDLE);
+        }
+        Ok(Some((response?, self.1.pending())))
+    }
+}
+
+#[tauri::command]
+pub async fn start_recording<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    title: String,
+) -> Result<Option<(Snapshot, bool)>, String> {
+    let generation = app
+        .state::<Audio>()
+        .0
+        .lock()
+        .map_err(|_| "Audio unavailable")?
+        .generation;
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::spawn_blocking(permission)
+        .await
+        .map_err(|e| e.to_string())??;
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = app
+            .path()
+            .audio_dir()
+            .map_err(|e| e.to_string())?
+            .join("Retake Studio");
+        let audio = app.state::<Audio>();
+        {
+            let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
+            if generation != state.generation {
+                return Err("Recording request cancelled".into());
+            }
+            if state.monitor.is_some() || state.recording.is_some() {
+                return Err("Microphone already active".into());
+            }
+            audio.1.set(ACTIVE);
+            match Recording::start(root, title, id) {
+                Ok(worker) => state.recording = Some(worker),
+                Err(e) => {
+                    audio.1.set(IDLE);
+                    return Err(e);
+                }
+            }
+        }
+        audio.command("status")
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn recording_command<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    action: String,
+) -> Result<Option<(Snapshot, bool)>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = app.state::<Audio>().command(&action)?;
+        if action == "save_and_quit" && result.is_some() {
+            app.exit(0);
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn closing_is_guarded_until_successful_stop_or_cancellation() {
+        let guard = ExitGuard::default();
+        assert!(!guard.ask());
+        guard.set(ACTIVE);
+        assert!(guard.ask() && guard.ask() && guard.pending());
+        guard.set(ACTIVE);
+        assert!(!guard.pending());
+        assert!(guard.ask());
+        guard.set(IDLE);
+        assert!(!guard.ask());
+    }
+
     #[test]
     fn reloading_cancels_pending_permission_requests() {
         let audio = Audio::default();

@@ -23,14 +23,28 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             audio::start_monitor,
             audio::read_monitor,
             audio::stop_monitor,
-            audio::finish_test
+            audio::finish_test,
+            audio::start_recording,
+            audio::recording_command
         ])
 }
 
 fn main() {
     configure(tauri::Builder::default())
-        .run(tauri::generate_context!())
-        .expect("failed to run Retake Studio");
+        .build(tauri::generate_context!())
+        .expect("failed to build Retake Studio")
+        .run(|app, event| match event {
+            tauri::RunEvent::WindowEvent {
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if app.state::<audio::Audio>().confirm_close() => api.prevent_close(),
+            tauri::RunEvent::ExitRequested { api, .. }
+                if app.state::<audio::Audio>().confirm_close() =>
+            {
+                api.prevent_exit()
+            }
+            _ => {}
+        });
 }
 
 #[cfg(test)]
