@@ -1,6 +1,7 @@
 //! The recording worker owns both endpoints. Only control requests and
 //! snapshots cross the desktop boundary.
 use crate::{
+    export::{Conflict, Export, Outcome},
     input::Capture,
     meter::Analyzer,
     monitor::Reading,
@@ -21,6 +22,9 @@ use std::{
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    pub export: Option<Outcome>,
+    #[serde(skip)]
+    pub retry: Option<Export>,
     pub phase: Phase,
     pub title: String,
     pub path: PathBuf,
@@ -190,6 +194,8 @@ impl Session {
         let m = self.raw.metadata();
         Snapshot {
             phase: m.phase,
+            export: None,
+            retry: None,
             title: m.title.clone(),
             path: self.raw.path(),
             frames: m.total_frames,
@@ -329,7 +335,10 @@ impl Session {
                 Command::Stop => {
                     self.suspend()?;
                     let mut status = self.snapshot();
+                    let job = Export::new(status.path.clone(), self.raw.metadata(), 7);
                     status.takes = self.raw.finish()?;
+                    status.export = Some(job.save(None, Conflict::Ask));
+                    status.retry = Some(job);
                     status.phase = Phase::Stopped;
                     let _ = reply.send(status);
                     return Ok(());
@@ -380,7 +389,25 @@ mod tests {
         assert_eq!(stopped.takes.attempt_start(), 320);
         let last = stopped.last_edit.unwrap();
         assert_eq!((last.sequence, last.frame, last.discarded), (5, 280, 120));
-        assert_eq!(WavReader::open(stopped.path).unwrap().duration(), 320);
+        assert_eq!(WavReader::open(&stopped.path).unwrap().duration(), 320);
+        let Some(Outcome::Saved {
+            path,
+            warning: None,
+        }) = stopped.export
+        else {
+            panic!("Expected automatic export")
+        };
+        let clean = WavReader::open(path).unwrap();
+        assert_eq!(clean.duration(), 140);
+        assert_eq!(clean.spec().channels, 2);
+        let data: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(stopped.path.with_file_name("session.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            data["clean"]["render"]["joins"],
+            serde_json::json!([{"frame":100,"pause":false,"retake":true}])
+        );
     }
 
     #[test]
@@ -405,6 +432,7 @@ mod tests {
         assert_eq!(stopped.takes.retakes(), 2);
         assert_eq!(stopped.last_edit.unwrap().sequence, 6);
         assert_eq!(stopped.discarded_frames, 6);
+        assert!(matches!(stopped.export, Some(Outcome::Empty)));
         assert!(stopped.takes.confirmed().is_empty());
     }
     #[test]
