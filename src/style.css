@@ -219,9 +219,6 @@ footer {
 footer button {
 	height: 48px;
 }
-.raw-controls button {
-	min-width: 170px;
-}
 .controls button {
 	flex: 1 1 auto;
 	padding: 0 9px;
@@ -458,8 +455,7 @@ kbd {
 		display: none;
 	}
 }
-.start-actions,
-.raw-controls {
+.start-actions {
 	display: flex;
 	justify-content: center;
 	gap: 12px;

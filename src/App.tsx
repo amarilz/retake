@@ -1,27 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import {
-	AudioLines,
-	Bookmark,
-	Clock3,
-	Folder,
-	Pause,
-	Play,
-	RotateCcw,
-	Settings2,
-	SkipBack,
-	Square,
-	Timer,
-	Trash2,
-} from "lucide-react";
+import { AudioLines, Folder, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Microphone } from "./Microphone";
-import { clock, discardedTime, enabled, initial, running } from "./preview";
+import { clock, discardedTime, running } from "./preview";
+import { Controls, Statistics } from "./RecorderControls";
 import { RecordingPanel } from "./RecordingPanel";
 import { Signal } from "./Signal";
-import { keys, useShortcuts } from "./shortcuts";
+import { useShortcuts } from "./shortcuts";
 import { useMicrophone } from "./useMicrophone";
 import { usePreview } from "./usePreview";
-import { useRecording } from "./useRecording";
+import { timeline, useRecording } from "./useRecording";
 
 const pages = [
 	["Recorder", AudioLines],
@@ -39,19 +27,13 @@ export function App() {
 	const testing = mic.phase !== "off";
 	const raw = useRecording(connection === "Ready");
 	const saved = raw.snapshot?.phase === "stopped" && !active && !testing;
-	const s =
-		saved && raw.snapshot
-			? {
-					...initial(),
-					phase: "stopped" as const,
-					total: raw.snapshot.reading.elapsed_ms,
-					since: raw.snapshot.reading.elapsed_ms,
-				}
-			: preview;
+	const recorded = saved ? raw.snapshot : undefined;
+	const s = recorded ? timeline(recorded) : preview;
+	const rate = recorded?.reading.rate ?? 1000;
 	const locked = active || testing || raw.active || raw.busy;
 	const focused = useShortcuts(active, dispatch);
 	const paused = s.phase === "paused";
-	const lost = discardedTime(s);
+	const lost = recorded?.discarded_frames ?? discardedTime(s);
 	useEffect(() => {
 		invoke<string>("recorder_state")
 			.then((state) =>
@@ -59,19 +41,6 @@ export function App() {
 			)
 			.catch(() => setConnection("Recorder unavailable"));
 	}, []);
-	const controls = [
-		["extended", "Extended Retake", SkipBack],
-		["retake", "Retake", RotateCcw],
-		["checkpoint", "Checkpoint", Bookmark],
-		["pause", paused ? "Resume" : "Pause", paused ? Play : Pause],
-		["stop", "Stop", Square],
-	] as const;
-	const stats = [
-		["Total Duration", clock(s.total), Clock3],
-		["Discarded Audio", clock(lost), Trash2],
-		["Retakes", s.retakes, RotateCcw],
-		["Current Block", clock(s.total - s.since), Timer],
-	] as const;
 	return (
 		<>
 			<header>
@@ -150,24 +119,16 @@ export function App() {
 											? "Recording"
 											: "Stopped"}
 						</output>
-						<div className="digits">{clock(s.total - lost, true)}</div>
-						<span>{saved ? "RAW Duration" : "Clean Audio"}</span>
+						<div className="digits">
+							{clock(((s.total - lost) * 1000) / rate, true)}
+						</div>
+						<span>Clean Audio</span>
 					</div>
 					<Signal
 						session={s}
 						reading={saved ? raw.snapshot?.reading : mic.reading}
 					/>
-					<dl>
-						{stats.map(([label, value, Icon]) => (
-							<div key={label}>
-								<dt>
-									<Icon size={14} />
-									{label}
-								</dt>
-								<dd>{value}</dd>
-							</div>
-						))}
-					</dl>
+					<Statistics session={s} rate={rate} lost={lost} />
 					<footer>
 						<div aria-live="polite" className="feedback">
 							{active && !focused ? (
@@ -179,24 +140,12 @@ export function App() {
 							)}
 						</div>
 						{active ? (
-							<div className="controls" data-focused={focused}>
-								{controls.map(([action, label, Icon]) => (
-									<button
-										key={action}
-										aria-label={label}
-										aria-keyshortcuts={keys[action]}
-										data-action={action}
-										data-flash={action === feedback?.action}
-										type="button"
-										disabled={!enabled(s, action)}
-										onClick={() => dispatch(action)}
-									>
-										<Icon size={17} />
-										{label}
-										{keys[action] && <kbd>{keys[action]}</kbd>}
-									</button>
-								))}
-							</div>
+							<Controls
+								session={s}
+								dispatch={dispatch}
+								focused={focused}
+								flash={feedback?.action}
+							/>
 						) : (
 							<>
 								{raw.error && (

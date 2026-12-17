@@ -1,8 +1,23 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Preview, Span } from "./preview";
 import type { Reading } from "./useMicrophone";
 
+type Edit = "checkpoint" | "retake" | "extended";
 type Snapshot = {
+	takes: {
+		confirmed: Span[];
+		rejected: Span[];
+		attempt_start: number;
+		retakes: number;
+	};
+	discarded_frames: number;
+	last_edit: {
+		sequence: number;
+		action: Edit;
+		frame: number;
+		discarded: number;
+	} | null;
 	phase: "recording" | "paused" | "stopped";
 	title: string;
 	path: string;
@@ -10,6 +25,17 @@ type Snapshot = {
 	reading: Reading;
 	warning: string | null;
 };
+// Keep native coordinates in frames until formatting durations.
+export function timeline({ phase, frames, takes }: Snapshot): Preview {
+	return {
+		phase,
+		total: frames,
+		since: takes.attempt_start,
+		confirmed: takes.confirmed,
+		discarded: takes.rejected,
+		retakes: takes.retakes,
+	};
+}
 type Response = [Snapshot, boolean] | null;
 type Action =
 	"start" | "pause" | "resume" | "stop" | "cancel_close" | "save_and_quit";
@@ -59,6 +85,18 @@ export function useRecording(ready: boolean) {
 		};
 	}, [ready, update, snapshot?.phase]);
 
+	// Serialize enqueue acknowledgements only. Disk writes happen on the worker.
+	const pending = useRef(Promise.resolve());
+	function edit(action: Edit) {
+		if (lock.current) return;
+		pending.current = pending.current.then(async () => {
+			try {
+				await invoke<number>("edit_recording", { action });
+			} catch (e) {
+				setError(String(e));
+			}
+		});
+	}
 	async function command(
 		action: Action,
 		input?: { id: string; title: string },
@@ -69,6 +107,7 @@ export function useRecording(ready: boolean) {
 		setBusy(true);
 		setError("");
 		try {
+			await pending.current;
 			const result =
 				action === "start"
 					? await invoke<Response>("start_recording", input)
@@ -88,6 +127,7 @@ export function useRecording(ready: boolean) {
 		busy,
 		error,
 		command,
+		edit,
 		clearSaved: () => {
 			update(null);
 			setError("");

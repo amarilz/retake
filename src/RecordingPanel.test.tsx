@@ -16,6 +16,14 @@ const snapshot = {
 	title: "Episode",
 	path: "/Music/Retake Studio/Episode-raw.wav",
 	frames: 96000,
+	takes: {
+		attempt_start: 48000,
+		confirmed: [{ start: 0, end: 48000 }],
+		rejected: [],
+		retakes: 0,
+	},
+	discarded_frames: 0,
+	last_edit: null,
 	reading: {
 		rate: 48000,
 		channels: 1,
@@ -24,10 +32,12 @@ const snapshot = {
 		meter: { dbfs: -12, clipping: false, waveform: [] },
 	},
 };
+let edits: object;
 let phase: string;
 let closing: boolean;
 let failure: boolean;
 beforeEach(() => {
+	edits = {};
 	phase = "";
 	closing = false;
 	failure = false;
@@ -41,6 +51,20 @@ beforeEach(() => {
 		if (command === "list_inputs")
 			return [{ id: "earpods", name: "EarPods", is_default: true }];
 		if (command === "start_recording") phase = "recording";
+		if (command === "edit_recording") {
+			if (action === "retake")
+				edits = {
+					takes: {
+						...snapshot.takes,
+						attempt_start: 96000,
+						rejected: [{ start: 48000, end: 96000 }],
+						retakes: 1,
+					},
+					discarded_frames: 48000,
+					last_edit: { sequence: 1, action, frame: 96000, discarded: 48000 },
+				};
+			return 1;
+		}
 		if (action === "pause") phase = "paused";
 		if (action === "resume") phase = "recording";
 		if (action === "cancel_close") closing = false;
@@ -51,7 +75,7 @@ beforeEach(() => {
 				throw new Error("Cannot save recording");
 			}
 		}
-		return phase ? [{ ...snapshot, phase }, closing] : null;
+		return phase ? [{ ...snapshot, ...edits, phase }, closing] : null;
 	});
 });
 afterEach(() => {
@@ -69,12 +93,12 @@ it("records with the selected device and acknowledges Stop only after finalizati
 		target: { value: "Episode" },
 	});
 	click("Start Recording");
-	await screen.findByText("RAW Duration");
+	await screen.findByText("Recording");
 	expect(call).toHaveBeenCalledWith("start_recording", {
 		id: "earpods",
 		title: "Episode",
 	});
-	expect(screen.queryByText("Retake")).toBeNull();
+	expect(screen.getByText("Retake")).toBeTruthy();
 	fireEvent.keyDown(window, { key: " " });
 	await screen.findByText("Paused");
 	click("Resume");
@@ -114,4 +138,62 @@ it("reports a failed save without claiming success", async () => {
 	expect(call).toHaveBeenCalledWith("recording_command", {
 		action: "save_and_quit",
 	});
+});
+
+it("shows acknowledged edits while paused and preserves clean time after Stop", async () => {
+	phase = "paused";
+	render(<App />);
+	await screen.findByText("Paused");
+	click("Retake");
+	await screen.findByText("Retake · 1.0 s discarded");
+	expect(screen.getByText("00:00:01")).toBeTruthy();
+	for (const name of ["Retake", "Checkpoint"])
+		expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(
+			true,
+		);
+	expect(
+		screen
+			.getByRole("button", { name: "Extended Retake" })
+			.hasAttribute("disabled"),
+	).toBe(false);
+	click("Stop");
+	await screen.findByText(/Saved RAW/);
+	expect(screen.getByText("00:00:01")).toBeTruthy();
+	expect(screen.getByText(/Saved RAW/).textContent).toContain("00:00:02");
+	expect(screen.getByText("1")).toBeTruthy();
+});
+
+it("queues distinct shortcuts ahead of Stop even before the next status poll", async () => {
+	phase = "recording";
+	render(<App />);
+	await screen.findByText("Recording");
+	for (const key of ["d", "s", "a", "a"]) fireEvent.keyDown(window, { key });
+	fireEvent.keyDown(window, { key: "a", repeat: true });
+	click("Stop");
+	await screen.findByText(/Saved RAW/);
+	expect(
+		call.mock.calls.flatMap(([command, args]) => {
+			const action = (args as { action?: string })?.action;
+			return command === "edit_recording" || action === "stop" ? [action] : [];
+		}),
+	).toEqual(["checkpoint", "retake", "extended", "extended", "stop"]);
+});
+
+it("enables an attempt of one frame with no earlier checkpoints", async () => {
+	phase = "paused";
+	edits = {
+		frames: 1,
+		takes: { confirmed: [], rejected: [], attempt_start: 0, retakes: 0 },
+	};
+	render(<App />);
+	await screen.findByText("Paused");
+	for (const name of ["Retake", "Checkpoint"])
+		expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(
+			false,
+		);
+	expect(
+		screen
+			.getByRole("button", { name: "Extended Retake" })
+			.hasAttribute("disabled"),
+	).toBe(true);
 });
