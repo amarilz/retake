@@ -42,7 +42,7 @@ pub struct Raw {
     metadata: Metadata,
 }
 
-fn slug(title: &str) -> String {
+pub(crate) fn slug(title: &str) -> String {
     let name = title
         .split(|c: char| !c.is_alphanumeric())
         .filter(|s| !s.is_empty())

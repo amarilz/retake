@@ -206,3 +206,41 @@ pub fn scan(root: &Path) -> Result<Vec<Entry>, String> {
     });
     Ok(entries)
 }
+
+/// Replace just the display title, preserving render maps and extension fields.
+pub fn rename(root: &Path, name: &str, title: &str) -> Result<(), String> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().any(char::is_control) {
+        return Err("Enter a nonempty, single-line title".into());
+    }
+    let dir = folder(root, name)?;
+    let (mut data, m) = load(&dir)?;
+    if m.phase != Phase::Stopped {
+        return Err("Session is not finalized".into());
+    }
+    data["title"] = Value::String(title.into());
+    let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
+    serde_json::to_writer_pretty(&mut tmp, &data).map_err(|e| e.to_string())?;
+    tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+    tmp.persist(dir.join("session.json"))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Rebuild the edit plan from the restored RAW, even if Clean is missing.
+pub fn manual_export(root: &Path, name: &str) -> Result<(crate::export::Export, PathBuf), String> {
+    let dir = folder(root, name)?;
+    let (data, m) = load(&dir)?;
+    if m.phase != Phase::Stopped || m.total_frames == m.takes.discarded() {
+        return Err("No finalized clean audio".into());
+    }
+    let fade = data["clean"]["render"]["fade_ms"].as_u64().unwrap_or(7);
+    if fade > 100 {
+        return Err("Invalid fade duration".into());
+    }
+    let suggested = dir.join(format!("{}-clean.wav", crate::raw::slug(&m.title)));
+    Ok((
+        crate::export::Export::new(dir.join(&m.raw_file), &m, fade as u16),
+        suggested,
+    ))
+}

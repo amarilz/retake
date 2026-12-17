@@ -80,3 +80,72 @@ fn legacy_and_interrupted_sessions_are_distinct() {
             .any(|r| r.status == "RAW only" && r.clean_ms == 1 && r.can_export)
     );
 }
+
+#[test]
+fn restored_session_renames_only_metadata_and_exports_from_original_edits() {
+    use retake_core::{
+        export::{Conflict, Export, Outcome},
+        library::{manual_export, rename},
+    };
+    let source = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut raw = Raw::create(source.path(), "Original", 1000, 1).unwrap();
+    raw.append(&[0.4; 500]).unwrap();
+    raw.edit(Edit::Checkpoint, 200).unwrap();
+    raw.edit(Edit::Retake, 300).unwrap();
+    let job = Export::new(raw.path(), raw.metadata(), 9);
+    raw.finish().unwrap();
+    assert!(matches!(
+        job.save(None, Conflict::Ask),
+        Outcome::Saved { .. }
+    ));
+    let dir = root.path().join("archive");
+    fs::create_dir(&dir).unwrap();
+    for name in ["Original-raw.wav", "Original-clean.wav", "session.json"] {
+        fs::copy(job.raw.with_file_name(name), dir.join(name)).unwrap();
+    }
+    drop(source);
+    let read = || -> Value {
+        serde_json::from_slice(&fs::read(dir.join("session.json")).unwrap()).unwrap()
+    };
+    let mut expected = read();
+    assert_eq!(scan(root.path()).unwrap()[0].status, "Ready");
+    assert!(rename(root.path(), "archive", "  ").is_err());
+    assert!(rename(root.path(), "../archive", "Escape").is_err());
+    rename(root.path(), "archive", " New / title ").unwrap();
+    expected["title"] = json!("New / title");
+    assert_eq!(read(), expected);
+    let original = dir.join("Original-raw.wav");
+    let before = fs::read(&original).unwrap();
+    let canonical = dir.join("Original-clean.wav");
+    let clean = fs::read(&canonical).unwrap();
+    fs::remove_file(&canonical).unwrap();
+    assert_eq!(scan(root.path()).unwrap()[0].status, "Clean unavailable");
+    let (job, suggested) = manual_export(root.path(), "archive").unwrap();
+    assert_eq!(suggested, dir.join("New-title-clean.wav"));
+    let alias = root.path().join("alias.wav");
+    fs::hard_link(&original, &alias).unwrap();
+    assert!(matches!(
+        job.save(Some(&alias), Conflict::Replace),
+        Outcome::Failed { .. }
+    ));
+    let dest = root.path().join("edit.wav");
+    fs::write(&dest, b"existing").unwrap();
+    assert!(matches!(
+        job.save(Some(&dest), Conflict::Ask),
+        Outcome::Conflict { .. }
+    ));
+    assert_eq!(fs::read(&dest).unwrap(), b"existing");
+    assert!(matches!(
+        job.save(Some(&dest), Conflict::KeepBoth),
+        Outcome::Saved { .. }
+    ));
+    assert_eq!(fs::read(root.path().join("edit-2.wav")).unwrap(), clean);
+    assert!(matches!(
+        job.save(Some(&dest), Conflict::Replace),
+        Outcome::Saved { .. }
+    ));
+    assert_eq!(fs::read(dest).unwrap(), clean);
+    assert_eq!(fs::read(original).unwrap(), before);
+    assert_eq!(read()["clean"], expected["clean"]);
+}
