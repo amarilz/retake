@@ -12,3 +12,16 @@ cargo tree --locked -p retake-core
 ```
 
 The core test target builds independently of Tauri, Node.js and microphone hardware.
+
+## Frontend
+
+Install the locked Node dependencies and check the React shell.
+
+```sh
+npm ci
+npm run lint
+npm test
+npm run build
+```
+
+The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri bridge. A browser-only preview reports “Recorder unavailable”.
