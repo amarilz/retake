@@ -3,3 +3,8 @@ name = "retake-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+cpal = "0.17.3"
+ringbuf = "0.4"
+serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,213 @@
+//! Input negotiation and bounded transfer from the real-time thread.
+use cpal::{
+    SampleFormat as Format, SupportedStreamConfig, SupportedStreamConfigRange,
+    traits::{DeviceTrait, HostTrait, StreamTrait},
+};
+use ringbuf::{
+    HeapCons, HeapProd, HeapRb,
+    traits::{Consumer, Observer, Producer, Split},
+};
+use serde::Serialize;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, Ordering},
+};
+
+#[derive(Serialize)]
+pub struct Input {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+pub fn inputs() -> Result<Vec<Input>, String> {
+    let host = cpal::default_host();
+    let default = host.default_input_device().and_then(|d| d.id().ok());
+    let devices = host.input_devices().map_err(|e| e.to_string())?;
+    Ok(devices
+        .filter_map(|device| {
+            let id = device.id().ok()?;
+            Some(Input {
+                is_default: Some(&id) == default.as_ref(),
+                id: id.to_string(),
+                name: device.description().ok()?.name().to_owned(),
+            })
+        })
+        .collect())
+}
+
+fn choose(
+    ranges: impl Iterator<Item = SupportedStreamConfigRange>,
+) -> Option<SupportedStreamConfig> {
+    ranges
+        .filter(|r| {
+            r.channels() > 0
+                && r.min_sample_rate() > 0
+                && matches!(
+                    r.sample_format(),
+                    Format::F32
+                        | Format::F64
+                        | Format::I16
+                        | Format::I24
+                        | Format::I32
+                        | Format::U16
+                )
+        })
+        .map(|r| {
+            let rate = 48000u32.clamp(r.min_sample_rate(), r.max_sample_rate());
+            r.with_sample_rate(rate)
+        })
+        .min_by_key(|r| {
+            (
+                r.channels() != 1,
+                r.sample_rate().abs_diff(48000),
+                r.channels(),
+                r.sample_format().sample_size() < 3,
+            )
+        })
+}
+
+const OVERFLOW: u8 = 1;
+const LOST: u8 = 2;
+
+struct Sender {
+    producer: HeapProd<f32>,
+    channels: usize,
+    fault: Arc<AtomicU8>,
+}
+impl Sender {
+    fn send<T: cpal::Sample>(&mut self, data: &[T])
+    where
+        f32: cpal::FromSample<T>,
+    {
+        if self.fault.load(Ordering::Relaxed) != 0 {
+            return;
+        }
+        if !data.len().is_multiple_of(self.channels) || self.producer.vacant_len() < data.len() {
+            self.fault.store(OVERFLOW, Ordering::Release);
+            return;
+        }
+        self.producer
+            .push_iter(data.iter().map(|x| x.to_sample::<f32>()));
+    }
+    fn stream<T: cpal::SizedSample>(
+        mut self,
+        device: &cpal::Device,
+        config: &cpal::StreamConfig,
+    ) -> Result<cpal::Stream, cpal::BuildStreamError>
+    where
+        f32: cpal::FromSample<T>,
+    {
+        let fault = self.fault.clone();
+        device.build_input_stream(
+            config,
+            move |data: &[T], _| self.send(data),
+            move |_| fault.store(LOST, Ordering::Release),
+            None,
+        )
+    }
+}
+
+pub struct Capture {
+    _stream: cpal::Stream,
+    fault: Arc<AtomicU8>,
+    consumer: HeapCons<f32>,
+    pub rate: u32,
+    pub channels: u16,
+    pub format: String,
+}
+impl Capture {
+    pub fn open(id: &str) -> Result<Self, String> {
+        let device = cpal::default_host()
+            .input_devices()
+            .map_err(|e| e.to_string())?
+            .find(|d| d.id().is_ok_and(|v| v.to_string() == id))
+            .ok_or("Selected microphone unavailable")?;
+        let config = choose(
+            device
+                .supported_input_configs()
+                .map_err(|e| e.to_string())?,
+        )
+        .ok_or("No supported microphone format")?;
+        let channels = config.channels();
+        let rate = config.sample_rate();
+        let (producer, consumer) = HeapRb::new(rate as usize * channels as usize).split();
+        let fault = Arc::new(AtomicU8::new(0));
+        let sender = Sender {
+            producer,
+            channels: channels.into(),
+            fault: fault.clone(),
+        };
+        let settings = config.config();
+        let stream = match config.sample_format() {
+            Format::F32 => sender.stream::<f32>(&device, &settings),
+            Format::F64 => sender.stream::<f64>(&device, &settings),
+            Format::I16 => sender.stream::<i16>(&device, &settings),
+            Format::I24 => sender.stream::<cpal::I24>(&device, &settings),
+            Format::I32 => sender.stream::<i32>(&device, &settings),
+            Format::U16 => sender.stream::<u16>(&device, &settings),
+            _ => return Err("Unsupported sample format".into()),
+        }
+        .map_err(|e| format!("Cannot open microphone: {e}"))?;
+        stream.play().map_err(|e| e.to_string())?;
+        Ok(Self {
+            _stream: stream,
+            fault,
+            consumer,
+            rate,
+            channels,
+            format: config.sample_format().to_string(),
+        })
+    }
+
+    pub fn read(&mut self, buffer: &mut [f32]) -> Result<usize, String> {
+        match self.fault.load(Ordering::Acquire) {
+            OVERFLOW => Err("Input buffer overflow. Restart monitoring.".into()),
+            LOST => Err("Microphone disconnected or input stream failed.".into()),
+            _ => {
+                let n = buffer.len().min(self.consumer.occupied_len());
+                Ok(self
+                    .consumer
+                    .pop_slice(&mut buffer[..n - n % self.channels as usize]))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn range(ch: u16, min: u32, max: u32) -> SupportedStreamConfigRange {
+        SupportedStreamConfigRange::new(
+            ch,
+            min,
+            max,
+            cpal::SupportedBufferSize::Unknown,
+            Format::F32,
+        )
+    }
+    #[test]
+    fn prefers_mono_48k_and_falls_back_to_available_formats() {
+        let stereo = range(2, 44100, 44100);
+        let mono = range(1, 32000, 96000);
+        let selected = choose([stereo, mono].into_iter()).unwrap();
+        assert_eq!((selected.channels(), selected.sample_rate()), (1, 48000));
+        assert_eq!(choose([stereo].into_iter()).unwrap().sample_rate(), 44100);
+        assert!(choose(std::iter::empty()).is_none());
+    }
+    #[test]
+    fn overflow_never_publishes_partial_stereo_frames() {
+        let (producer, mut consumer) = HeapRb::new(4).split();
+        let mut tx = Sender {
+            producer,
+            channels: 2,
+            fault: Arc::default(),
+        };
+        tx.send(&[16384i16, -16384]);
+        tx.send(&[1f32, 2., 3., 4.]);
+        assert_eq!(tx.fault.load(Ordering::Acquire), OVERFLOW);
+        let mut out = [0.; 4];
+        assert_eq!(consumer.pop_slice(&mut out), 2);
+        assert_eq!(out, [0.5, -0.5, 0., 0.]);
+    }
+}
