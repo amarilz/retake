@@ -28,7 +28,7 @@ The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri
 
 ## Desktop app on macOS
 
-Milestone 1 displays the recorder connection state. “Ready” means the webview received a response from the Rust core. Audio capture and microphone prompts are planned for milestone 3.
+Milestone 2 provides an interactive Recorder preview with synthetic input. Enter an optional title, choose Start Recording and try the checkpoint, retake, pause and stop controls. No audio or session files are created. Sessions and Settings are placeholders. “Ready” means the webview received a response from the Rust core. Audio capture and microphone prompts are planned for milestone 3.
 
 Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
 

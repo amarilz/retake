@@ -1,26 +1,164 @@
 import { invoke } from "@tauri-apps/api/core";
-import { AudioLines } from "lucide-react";
+import {
+	AudioLines,
+	Bookmark,
+	Clock3,
+	Folder,
+	Pause,
+	Play,
+	RotateCcw,
+	Settings2,
+	SkipBack,
+	Square,
+	Timer,
+	Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { clock, discardedTime, enabled, running } from "./preview";
+import { Signal } from "./Signal";
+import { usePreview } from "./usePreview";
+
+const pages = [
+	["Recorder", AudioLines],
+	["Sessions", Folder],
+	["Settings", Settings2],
+] as const;
 
 export function App() {
-	const [status, setStatus] = useState("Connecting…");
+	const [connection, setConnection] = useState("Connecting…");
+	const [page, setPage] = useState<string>("Recorder");
+	const [name, setName] = useState("");
+	const { session: s, dispatch, feedback } = usePreview();
+	const active = running(s);
+	const paused = s.phase === "paused";
+	const lost = discardedTime(s);
 	useEffect(() => {
 		invoke<string>("recorder_state")
 			.then((state) =>
-				setStatus(state === "ready" ? "Ready" : "Unknown recorder state"),
+				setConnection(state === "ready" ? "Ready" : "Unknown recorder state"),
 			)
-			.catch(() => setStatus("Recorder unavailable"));
+			.catch(() => setConnection("Recorder unavailable"));
 	}, []);
-
+	const controls = [
+		["extended", "Extended Retake", SkipBack],
+		["retake", "Retake", RotateCcw],
+		["checkpoint", "Checkpoint", Bookmark],
+		["pause", paused ? "Resume" : "Pause", paused ? Play : Pause],
+		["stop", "Stop", Square],
+	] as const;
+	const stats = [
+		["Total Duration", clock(s.total), Clock3],
+		["Discarded Audio", clock(lost), Trash2],
+		["Retakes", s.retakes, RotateCcw],
+		["Current Block", clock(s.total - s.since), Timer],
+	] as const;
 	return (
-		<main className="grid min-h-screen place-items-center bg-[#111315] text-zinc-100">
-			<section className="flex flex-col items-center gap-5">
-				<AudioLines aria-hidden="true" size={60} className="text-[#75e8b6]" />
-				<h1 className="text-4xl font-semibold tracking-tight">Retake Studio</h1>
-				<output className="rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-sm text-zinc-300">
-					{status}
-				</output>
-			</section>
-		</main>
+		<>
+			<header>
+				<strong>
+					<AudioLines color="#75e8b6" size={26} />
+					Retake Studio
+				</strong>
+				<nav aria-label="Main">
+					{pages.map(([label, Icon]) => (
+						<button
+							type="button"
+							key={label}
+							aria-current={page === label ? "page" : undefined}
+							disabled={active && label !== "Recorder"}
+							onClick={() => setPage(label)}
+						>
+							<Icon size={16} />
+							{label}
+						</button>
+					))}
+				</nav>
+			</header>
+			{page !== "Recorder" ? (
+				<main className="empty">
+					<h1>{page}</h1>
+					<p>
+						{page === "Sessions"
+							? "Preview sessions are not saved."
+							: "Settings are unavailable in this preview."}
+					</p>
+					<button type="button" onClick={() => setPage("Recorder")}>
+						Back to Recorder
+					</button>
+				</main>
+			) : (
+				<main className="recorder">
+					<div className="session">
+						{active ? (
+							<h1>{name.trim() || "Untitled session"}</h1>
+						) : (
+							<input
+								aria-label="Session name"
+								placeholder="Session name (optional)"
+								value={name}
+								onChange={(e) => setName(e.target.value)}
+							/>
+						)}
+						<span className="preview">Preview · No audio saved</span>
+					</div>
+					<div className="time">
+						<output data-phase={s.phase}>
+							{s.phase === "idle"
+								? connection
+								: paused
+									? "Paused"
+									: active
+										? "Recording"
+										: "Stopped"}
+						</output>
+						<div className="digits">{clock(s.total - lost, true)}</div>
+						<span>Clean Audio</span>
+					</div>
+					<Signal session={s} />
+					<dl>
+						{stats.map(([label, value, Icon]) => (
+							<div key={label}>
+								<dt>
+									<Icon size={14} />
+									{label}
+								</dt>
+								<dd>{value}</dd>
+							</div>
+						))}
+					</dl>
+					<footer>
+						<div aria-live="polite" className="feedback">
+							{feedback?.text}
+						</div>
+						{active ? (
+							<div className="controls">
+								{controls.map(([action, label, Icon]) => (
+									<button
+										key={action}
+										data-action={action}
+										type="button"
+										disabled={!enabled(s, action)}
+										onClick={() => dispatch(action)}
+									>
+										<Icon size={17} />
+										{label}
+									</button>
+								))}
+							</div>
+						) : (
+							<button
+								type="button"
+								className="start"
+								disabled={connection !== "Ready"}
+								onClick={() => dispatch("start")}
+							>
+								<span />
+								Start Recording
+							</button>
+						)}
+					</footer>
+				</main>
+			)}
+		</>
 	);
 }
