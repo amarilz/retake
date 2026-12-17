@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 it("waits for the desktop command before reporting readiness", async () => {
-	vi.mocked(invoke).mockResolvedValueOnce("ready");
+	vi.mocked(invoke).mockResolvedValueOnce("ready").mockResolvedValueOnce([]);
 	render(<App />);
 	expect(screen.getByRole("status").textContent).toBe("Connecting…");
 	expect(invoke).toHaveBeenCalledWith("recorder_state");
@@ -33,7 +33,7 @@ it("reports a missing desktop connection", async () => {
 });
 
 async function ready() {
-	vi.mocked(invoke).mockResolvedValueOnce("ready");
+	vi.mocked(invoke).mockResolvedValueOnce("ready").mockResolvedValueOnce([]);
 	render(<App />);
 	await screen.findByText("Ready");
 	vi.useFakeTimers();

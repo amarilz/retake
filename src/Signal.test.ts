@@ -35,3 +35,14 @@ it("keeps the waveform stable while paused and scrolls on advance", () => {
 	expect(frame(50)).toEqual(frame(50));
 	expect(frame(50)).not.toEqual(frame(100));
 });
+it("right-aligns live peaks and leaves a silent input flat", () => {
+	const { ctx, fillRect } = context();
+	paintWave(ctx, 600, 100, 0, [
+		[-0.5, 1],
+		[0, 0],
+	]);
+	expect(fillRect.mock.calls.slice(-2)).toEqual([
+		[598, 0, 1, 75],
+		[599, 50, 1, 1],
+	]);
+});

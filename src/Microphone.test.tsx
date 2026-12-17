@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+import { invoke } from "@tauri-apps/api/core";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { App } from "./App";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const call = vi.mocked(invoke);
+const reading = {
+	channels: 1,
+	rate: 44100,
+	format: "f32",
+	elapsed_ms: 5000,
+	complete: true,
+	meter: { dbfs: -12, clipping: true, waveform: [[-1, 0.2]] },
+};
+beforeEach(() => {
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+	call
+		.mockReset()
+		.mockResolvedValue(undefined)
+		.mockResolvedValueOnce("ready")
+		.mockResolvedValueOnce([
+			{ id: "1", name: "Built-in", is_default: false },
+			{ id: "2", name: "External", is_default: true },
+		]);
+});
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
+async function open() {
+	render(<App />);
+	await screen.findByText("External · Default");
+}
+function click(name: string) {
+	fireEvent.click(screen.getByRole("button", { name }));
+}
+
+it("monitors the selected input and stops without requesting a clip", async () => {
+	await open();
+	const select = screen.getByLabelText("Microphone") as HTMLSelectElement;
+	expect(select.value).toBe("2");
+	fireEvent.change(select, { target: { value: "1" } });
+	call
+		.mockResolvedValueOnce(undefined)
+		.mockResolvedValueOnce({ ...reading, complete: false });
+	click("Monitor");
+	await screen.findByText("CLIP");
+	expect(call).toHaveBeenCalledWith("start_monitor", { id: "1", test: false });
+	expect(screen.getByText("44100 Hz · 1 ch · f32")).toBeTruthy();
+	expect(screen.getByText("-12 dBFS")).toBeTruthy();
+	click("Stop Monitoring");
+	await screen.findByText("Microphone off");
+	expect(call).toHaveBeenCalledWith("stop_monitor");
+	expect(call).not.toHaveBeenCalledWith("finish_test");
+});
+it("handles permission denial without reading input", async () => {
+	await open();
+	call.mockRejectedValueOnce("Access denied");
+	click("Test Microphone");
+	expect((await screen.findByRole("alert")).textContent).toBe("Access denied");
+	expect(call).not.toHaveBeenCalledWith("read_monitor");
+});
+it("releases the worker on input loss", async () => {
+	await open();
+	call.mockResolvedValueOnce(undefined).mockRejectedValueOnce("Disconnected");
+	click("Monitor");
+	await screen.findByText("Disconnected");
+	expect(call).toHaveBeenCalledWith("stop_monitor");
+});
+it("plays a temporary clip once and closes the audio context", async () => {
+	await open();
+	const data = new ArrayBuffer(16);
+	const close = vi.fn();
+	const start = vi.fn();
+	const source = { connect: vi.fn(), start, onended: () => {} };
+	const decode = vi.fn();
+	vi.stubGlobal(
+		"AudioContext",
+		class {
+			resume = vi.fn();
+			decodeAudioData = decode;
+			createBufferSource = () => source;
+			close = close;
+		},
+	);
+	call
+		.mockResolvedValueOnce(undefined)
+		.mockResolvedValueOnce(reading)
+		.mockResolvedValueOnce(data);
+	click("Test Microphone");
+	await screen.findByText("Play Test");
+	expect(call).toHaveBeenCalledWith("start_monitor", { id: "2", test: true });
+	click("Play Test");
+	await waitFor(() => expect(start).toHaveBeenCalledOnce());
+	expect(decode).toHaveBeenCalledWith(data);
+	act(() => source.onended());
+	expect(close).toHaveBeenCalledOnce();
+	expect(screen.queryByText("Play Test")).toBeNull();
+	expect(screen.getByText("Microphone off")).toBeTruthy();
+});
+it("ignores stale readings after cancellation", async () => {
+	await open();
+	let resolve!: (value: typeof reading) => void;
+	const pending = new Promise<typeof reading>((done) => {
+		resolve = done;
+	});
+	call.mockResolvedValueOnce(undefined).mockReturnValueOnce(pending);
+	click("Test Microphone");
+	await screen.findByText("Cancel");
+	click("Cancel");
+	await act(async () => resolve(reading));
+	expect(call).not.toHaveBeenCalledWith("finish_test");
+	expect(screen.getByText("Test Microphone")).toBeTruthy();
+});
+
+it("discards a completed test without starting playback", async () => {
+	await open();
+	call
+		.mockResolvedValueOnce(undefined)
+		.mockResolvedValueOnce(reading)
+		.mockResolvedValueOnce(new ArrayBuffer(16));
+	click("Test Microphone");
+	await screen.findByText("Discard");
+	click("Discard");
+	expect(screen.queryByText("Play Test")).toBeNull();
+	expect(screen.getByText("Microphone off")).toBeTruthy();
+});
+it("keeps test controls disabled when no devices are available", async () => {
+	await open();
+	call.mockResolvedValueOnce([]);
+	click("Refresh microphones");
+	await screen.findByText("No microphone found");
+	const test = screen.getByRole("button", {
+		name: "Test Microphone",
+	}) as HTMLButtonElement;
+	expect(test.disabled).toBe(true);
+});

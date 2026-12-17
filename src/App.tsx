@@ -14,9 +14,11 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Microphone } from "./Microphone";
 import { clock, discardedTime, enabled, running } from "./preview";
 import { Signal } from "./Signal";
 import { keys, useShortcuts } from "./shortcuts";
+import { useMicrophone } from "./useMicrophone";
 import { usePreview } from "./usePreview";
 
 const pages = [
@@ -31,6 +33,8 @@ export function App() {
 	const [name, setName] = useState("");
 	const { session: s, dispatch, feedback } = usePreview();
 	const active = running(s);
+	const mic = useMicrophone(connection === "Ready");
+	const testing = mic.phase !== "off";
 	const focused = useShortcuts(active, dispatch);
 	const paused = s.phase === "paused";
 	const lost = discardedTime(s);
@@ -67,7 +71,7 @@ export function App() {
 							type="button"
 							key={label}
 							aria-current={page === label ? "page" : undefined}
-							disabled={active && label !== "Recorder"}
+							disabled={(active || testing) && label !== "Recorder"}
 							onClick={() => setPage(label)}
 						>
 							<Icon size={16} />
@@ -101,22 +105,37 @@ export function App() {
 								onChange={(e) => setName(e.target.value)}
 							/>
 						)}
-						<span className="preview">Preview · No audio saved</span>
+						<span className="preview">
+							{testing
+								? "Microphone · Temporary only"
+								: "Preview · No audio saved"}
+						</span>
 					</div>
+					{!active && <Microphone mic={mic} />}
 					<div className="time">
 						<output data-phase={s.phase}>
-							{s.phase === "idle"
-								? connection
-								: paused
-									? "Paused"
-									: active
-										? "Recording"
-										: "Stopped"}
+							{testing
+								? {
+										opening: "Connecting",
+										off: "Ready",
+										monitor: "Monitoring",
+										test: "Testing",
+										review: "Test ready",
+										playing: "Playing",
+										closing: "Closing",
+									}[mic.phase]
+								: s.phase === "idle"
+									? connection
+									: paused
+										? "Paused"
+										: active
+											? "Recording"
+											: "Stopped"}
 						</output>
 						<div className="digits">{clock(s.total - lost, true)}</div>
 						<span>Clean Audio</span>
 					</div>
-					<Signal session={s} />
+					<Signal session={s} reading={mic.reading} />
 					<dl>
 						{stats.map(([label, value, Icon]) => (
 							<div key={label}>
@@ -161,7 +180,7 @@ export function App() {
 							<button
 								type="button"
 								className="start"
-								disabled={connection !== "Ready"}
+								disabled={testing || connection !== "Ready"}
 								onClick={() => dispatch("start")}
 							>
 								<span />

@@ -394,3 +394,64 @@ kbd {
 		height: 32px;
 	}
 }
+.mic {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--muted);
+}
+.mic select {
+	min-width: 0;
+	flex: 1;
+	background: #1e2125;
+	color: white;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	padding: 7px;
+}
+.mic button {
+	padding: 7px 10px;
+	color: #e3e7e9;
+	white-space: nowrap;
+	min-height: 32px;
+}
+.mic button:last-child {
+	color: var(--green);
+}
+.testing {
+	font-size: 13px;
+	color: var(--red);
+}
+@media (max-width: 620px) {
+	.mic {
+		font-size: 12px;
+		gap: 5px;
+	}
+	.mic button {
+		padding: 6px;
+	}
+}
+@media (max-height: 700px) {
+	.recorder:has(.mic) {
+		gap: 7px;
+		padding: 8px 0;
+	}
+	.recorder:has(.mic) .time {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+	}
+	.recorder:has(.mic) .digits {
+		font-size: 32px;
+	}
+}
+@media (max-height: 500px) {
+	.recorder:has(.mic) .timeline,
+	.recorder:has(.mic) dl {
+		display: none;
+	}
+}
