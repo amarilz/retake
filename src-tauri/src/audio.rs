@@ -1,3 +1,5 @@
+use crate::recovery::{Recovery, complete};
+use retake_core::export::Outcome;
 use retake_core::recording::{Command, Editor, Recording, Snapshot};
 use retake_core::takes::Edit;
 use retake_core::{
@@ -42,6 +44,7 @@ struct InputState {
     generation: u64,
     monitor: Option<Monitor>,
     recording: Option<Recording>,
+    recovery: Option<Recovery>,
 }
 
 impl Audio {
@@ -155,10 +158,16 @@ impl Audio {
             "stop" | "save_and_quit" => Command::Stop,
             _ => return Err("Unknown recorder action".into()),
         };
-        let response = recording.request(command);
+        let mut response = recording.request(command);
         if response.is_err() || command == Command::Stop {
             *self.2.lock().map_err(|_| "Edit queue unavailable")? = None;
             state.recording = None;
+            if let Ok(snapshot) = &mut response
+                && let (Some(job), Some(outcome)) =
+                    (snapshot.retry.take(), snapshot.export.as_ref())
+            {
+                state.recovery = Some(Recovery::new(job, outcome, action == "save_and_quit"));
+            }
             self.1.set(IDLE);
         }
         Ok(Some((response?, self.1.pending())))
@@ -201,6 +210,7 @@ pub async fn start_recording<R: tauri::Runtime>(
                 Ok(worker) => {
                     *audio.2.lock().map_err(|_| "Edit queue unavailable")? =
                         Some(worker.editor.clone());
+                    state.recovery = None;
                     state.recording = Some(worker);
                 }
                 Err(e) => {
@@ -241,7 +251,12 @@ pub async fn recording_command<R: tauri::Runtime>(
 ) -> Result<Option<(Snapshot, bool)>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let result = app.state::<Audio>().command(&action)?;
-        if action == "save_and_quit" && result.is_some() {
+        if action == "save_and_quit"
+            && result
+                .as_ref()
+                .and_then(|(s, _)| s.export.as_ref())
+                .is_some_and(complete)
+        {
             app.exit(0);
         }
         Ok(result)
@@ -250,6 +265,28 @@ pub async fn recording_command<R: tauri::Runtime>(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub async fn export_command<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    action: String,
+) -> Result<Option<Outcome>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let audio = app.state::<Audio>();
+        let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
+        let recovery = state.recovery.as_mut().ok_or("No stopped session")?;
+        audio.1.set(ACTIVE);
+        let result = recovery.handle(&action);
+        audio.1.set(IDLE);
+        let (outcome, exit) = result?;
+        drop(state);
+        if exit {
+            app.exit(0);
+        }
+        Ok(outcome)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,6 +3,7 @@
 mod audio;
 #[cfg(target_os = "macos")]
 mod menu;
+mod recovery;
 use retake_core::RecorderState;
 use tauri::Manager;
 
@@ -28,6 +29,7 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             audio::finish_test,
             audio::start_recording,
             audio::edit_recording,
+            audio::export_command,
             audio::recording_command
         ])
 }
