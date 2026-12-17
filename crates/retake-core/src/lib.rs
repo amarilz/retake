@@ -1,6 +1,7 @@
 //! Recording domain shared by desktop and headless tests.
 pub mod input;
 pub mod meter;
+pub mod monitor;
 
 /// Initial recorder state before capture starts.
 #[derive(Debug, Default, PartialEq, Eq)]

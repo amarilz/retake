@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 use retake_core::RecorderState;
 
 #[tauri::command]
@@ -8,7 +9,16 @@ fn recorder_state() -> &'static str {
 }
 
 fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    builder.invoke_handler(tauri::generate_handler![recorder_state])
+    builder
+        .manage(audio::Audio::default())
+        .invoke_handler(tauri::generate_handler![
+            recorder_state,
+            audio::list_inputs,
+            audio::start_monitor,
+            audio::read_monitor,
+            audio::stop_monitor,
+            audio::finish_test
+        ])
 }
 
 fn main() {
