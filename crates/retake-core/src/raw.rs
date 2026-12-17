@@ -2,7 +2,7 @@
 use crate::takes::{Edit, Takes};
 use chrono::Local;
 use hound::{SampleFormat, WavSpec, WavWriter};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::{self, BufWriter},
@@ -11,7 +11,7 @@ use std::{
 
 const MAX_DATA_BYTES: u64 = u32::MAX as u64 - 128;
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
     Recording,
@@ -19,16 +19,16 @@ pub enum Phase {
     Stopped,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Metadata {
-    schema_version: u8,
-    id: String,
+    pub(crate) schema_version: u8,
+    pub(crate) id: String,
     pub title: String,
-    created_at: String,
-    raw_file: String,
+    pub(crate) created_at: String,
+    pub(crate) raw_file: String,
     pub sample_rate: u32,
     pub channels: u16,
-    bits_per_sample: u16,
+    pub(crate) bits_per_sample: u16,
     pub total_frames: u64,
     pub phase: Phase,
     pub takes: Takes,

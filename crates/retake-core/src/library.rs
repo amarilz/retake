@@ -1,0 +1,208 @@
+//! Directory names identify entries within a root. Stored IDs survive moves
+//! and can legitimately occur twice when a session has been copied.
+use crate::raw::{Metadata, Phase};
+use chrono::DateTime;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    fs,
+    io::{self, BufReader, Seek},
+    path::{Path, PathBuf},
+};
+
+#[derive(Serialize, Debug)]
+pub struct Entry {
+    pub folder: String,
+    pub title: String,
+    pub created_at: Option<String>,
+    pub raw_ms: u64,
+    pub clean_ms: u64,
+    pub retakes: u64,
+    pub status: &'static str,
+    pub can_export: bool,
+    pub issue: Option<String>,
+}
+
+fn child(root: &Path, name: &str, directory: bool) -> Result<PathBuf, String> {
+    let path = root.join(name);
+    if Path::new(name).file_name() != Some(name.as_ref()) || name.contains(['/', '\\']) {
+        return Err("Invalid session path".into());
+    }
+    let kind = path
+        .symlink_metadata()
+        .map_err(|e| format!("{name}: {e}"))?
+        .file_type();
+    if !(if directory {
+        kind.is_dir()
+    } else {
+        kind.is_file()
+    }) {
+        return Err(format!("Invalid session path: {name}"));
+    }
+    Ok(path)
+}
+
+pub fn folder(root: &Path, name: &str) -> Result<PathBuf, String> {
+    child(root, name, true)
+}
+
+fn validate_audio(path: &Path, m: &Metadata, frames: u64) -> Result<(), String> {
+    let check = || -> Result<(), Box<dyn std::error::Error>> {
+        let file = fs::File::open(path)?;
+        let bytes = file.metadata()?.len();
+        let mut input = BufReader::new(file);
+        let wav = hound::WavReader::new(&mut input)?;
+        let spec = wav.spec();
+        if spec.sample_rate != m.sample_rate
+            || spec.channels != m.channels
+            || spec.bits_per_sample != 24
+            || spec.sample_format != hound::SampleFormat::Int
+            || u64::from(wav.duration()) != frames
+            || input.stream_position()? + frames * u64::from(m.channels) * 3 > bytes
+        {
+            return Err("Incomplete audio or unexpected WAV format".into());
+        }
+        Ok(())
+    };
+    std::panic::catch_unwind(check)
+        .map_err(|_| "Invalid WAV header")?
+        .map_err(|e| e.to_string())
+}
+
+fn validate(m: &Metadata) -> Result<(), String> {
+    if m.id.is_empty()
+        || m.title.trim().is_empty()
+        || m.channels == 0
+        || m.sample_rate == 0
+        || m.bits_per_sample != 24
+        || m.total_frames > u64::from(u32::MAX)
+        || DateTime::parse_from_rfc3339(&m.created_at).is_err()
+    {
+        return Err("Invalid session metadata".into());
+    }
+    if !m.pause_boundaries.windows(2).all(|p| p[0] < p[1])
+        || m.pause_boundaries
+            .iter()
+            .any(|&p| p == 0 || p > m.total_frames)
+    {
+        return Err("Invalid pause boundaries".into());
+    }
+    let takes = &m.takes;
+    let mut spans: Vec<_> = takes.confirmed().iter().chain(takes.rejected()).collect();
+    spans.sort_by_key(|s| s.start);
+    let mut cursor = 0;
+    for span in spans {
+        if span.start != cursor || span.end <= cursor || span.end > m.total_frames {
+            return Err("Invalid take ranges".into());
+        }
+        cursor = span.end;
+    }
+    if cursor != takes.attempt_start()
+        || m.phase == Phase::Stopped && cursor != m.total_frames
+        || takes.retakes() < takes.rejected().len() as u64
+        || [takes.confirmed(), takes.rejected()]
+            .iter()
+            .any(|ranges| !ranges.windows(2).all(|p| p[0].end <= p[1].start))
+    {
+        return Err("Inconsistent take boundaries".into());
+    }
+    Ok(())
+}
+
+fn load(dir: &Path) -> Result<(Value, Metadata), String> {
+    let path = child(dir, "session.json", false)?;
+    let data: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let mut parsed = data.clone();
+    match data["schema_version"].as_u64() {
+        Some(1) => {
+            // Pre-checkpoint sessions retained all frames.
+            let n = data["total_frames"].as_u64().ok_or("Missing duration")?;
+            let mut takes = crate::takes::Takes::default();
+            if data["phase"] == "stopped" {
+                takes.apply(crate::takes::Edit::Checkpoint, n);
+            }
+            parsed["takes"] = serde_json::json!(takes);
+        }
+        Some(2) => {}
+        _ => return Err("Unsupported session version".into()),
+    }
+    let m: Metadata = serde_json::from_value(parsed).map_err(|e| e.to_string())?;
+    validate(&m)?;
+    let raw = child(dir, &m.raw_file, false)?;
+    if m.phase == Phase::Stopped {
+        validate_audio(&raw, &m, m.total_frames)?;
+    }
+    Ok((data, m))
+}
+
+fn inspect(root: &Path, name: &str) -> Result<Entry, String> {
+    let dir = folder(root, name)?;
+    let (data, m) = load(&dir)?;
+    let kept = m.total_frames - m.takes.discarded();
+    let mut issue = None;
+    let status = if m.phase != Phase::Stopped {
+        "Interrupted"
+    } else if kept == 0 {
+        "No clean audio"
+    } else if let Some(file) = data["clean"]["file"].as_str() {
+        match child(&dir, file, false).and_then(|path| validate_audio(&path, &m, kept)) {
+            Ok(()) => "Ready",
+            Err(e) => {
+                issue = Some(e);
+                "Clean unavailable"
+            }
+        }
+    } else {
+        "RAW only"
+    };
+    Ok(Entry {
+        folder: name.into(),
+        title: m.title,
+        created_at: Some(m.created_at),
+        raw_ms: m.total_frames * 1000 / u64::from(m.sample_rate),
+        clean_ms: kept * 1000 / u64::from(m.sample_rate),
+        retakes: m.takes.retakes(),
+        status,
+        can_export: m.phase == Phase::Stopped && kept > 0,
+        issue,
+    })
+}
+
+pub fn scan(root: &Path) -> Result<Vec<Entry>, String> {
+    let dirs = match fs::read_dir(root) {
+        Ok(dirs) => dirs,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut entries = vec![];
+    for dir in dirs {
+        let dir = dir.map_err(|e| e.to_string())?;
+        if !dir.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let Some(name) = dir.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let entry = inspect(root, &name).unwrap_or_else(|e| Entry {
+            title: name.clone(),
+            folder: name,
+            created_at: None,
+            raw_ms: 0,
+            clean_ms: 0,
+            retakes: 0,
+            status: "Damaged",
+            issue: Some(e),
+            can_export: false,
+        });
+        entries.push(entry);
+    }
+    entries.sort_by_cached_key(|e| {
+        std::cmp::Reverse(
+            e.created_at
+                .as_ref()
+                .and_then(|date| DateTime::parse_from_rfc3339(date).ok()),
+        )
+    });
+    Ok(entries)
+}

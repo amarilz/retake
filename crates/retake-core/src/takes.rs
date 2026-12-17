@@ -1,7 +1,7 @@
 //! All positions are RAW sample frames. Ranges exclude their end frame.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Edit {
     Checkpoint,
@@ -9,13 +9,13 @@ pub enum Edit {
     Extended,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Span {
     pub start: u64,
     pub end: u64,
 }
 
-#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Takes {
     confirmed: Vec<Span>,
     rejected: Vec<Span>,
