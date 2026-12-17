@@ -10,7 +10,7 @@ use ringbuf::{
 use serde::Serialize;
 use std::sync::{
     Arc,
-    atomic::{AtomicU8, Ordering},
+    atomic::{AtomicU8, AtomicU64, Ordering},
 };
 
 #[derive(Serialize)]
@@ -74,6 +74,7 @@ struct Sender {
     producer: HeapProd<f32>,
     channels: usize,
     fault: Arc<AtomicU8>,
+    cursor: Arc<AtomicU64>,
 }
 impl Sender {
     fn send<T: cpal::Sample>(&mut self, data: &[T])
@@ -89,6 +90,8 @@ impl Sender {
         }
         self.producer
             .push_iter(data.iter().map(|x| x.to_sample::<f32>()));
+        self.cursor
+            .fetch_add((data.len() / self.channels) as u64, Ordering::Release);
     }
     fn stream<T: cpal::SizedSample>(
         mut self,
@@ -112,6 +115,7 @@ pub struct Capture {
     stream: Option<cpal::Stream>,
     fault: Arc<AtomicU8>,
     consumer: HeapCons<f32>,
+    pub(crate) cursor: Arc<AtomicU64>,
     pub rate: u32,
     pub channels: u16,
     pub format: String,
@@ -133,10 +137,12 @@ impl Capture {
         let rate = config.sample_rate();
         let (producer, consumer) = HeapRb::new(rate as usize * channels as usize).split();
         let fault = Arc::new(AtomicU8::new(0));
+        let cursor = Arc::new(AtomicU64::new(0));
         let sender = Sender {
             producer,
             channels: channels.into(),
             fault: fault.clone(),
+            cursor: cursor.clone(),
         };
         let settings = config.config();
         let stream = match config.sample_format() {
@@ -153,6 +159,7 @@ impl Capture {
         Ok(Self {
             stream: Some(stream),
             fault,
+            cursor,
             consumer,
             rate,
             channels,
@@ -192,10 +199,12 @@ impl Capture {
     ) -> Self {
         let (producer, consumer) = HeapRb::new(capacity).split();
         let fault = Arc::new(AtomicU8::new(0));
+        let cursor = Arc::new(AtomicU64::new(0));
         let mut sender = Sender {
             producer,
             channels: channels.into(),
             fault: fault.clone(),
+            cursor: cursor.clone(),
         };
         for frame in data.chunks(channels.into()) {
             sender.send(frame);
@@ -207,6 +216,7 @@ impl Capture {
             stream: None,
             consumer,
             fault,
+            cursor,
             rate,
             channels,
             format: "f32".into(),
@@ -242,9 +252,11 @@ mod tests {
             producer,
             channels: 2,
             fault: Arc::default(),
+            cursor: Arc::default(),
         };
         tx.send(&[16384i16, -16384]);
         tx.send(&[1f32, 2., 3., 4.]);
+        assert_eq!(tx.cursor.load(Ordering::Acquire), 1);
         assert_eq!(tx.fault.load(Ordering::Acquire), OVERFLOW);
         let mut out = [0.; 4];
         assert_eq!(consumer.pop_slice(&mut out), 2);

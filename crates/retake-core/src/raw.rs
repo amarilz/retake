@@ -195,14 +195,15 @@ impl Raw {
         self.metadata.phase = Phase::Recording;
         self.flush()
     }
-    pub fn finish(mut self) -> Result<(), String> {
+    pub fn finish(mut self) -> Result<Takes, String> {
         self.metadata
             .takes
             .apply(Edit::Checkpoint, self.metadata.total_frames);
         self.writer.finalize().map_err(message)?;
         self.sync.sync_all().map_err(message)?;
         self.metadata.phase = Phase::Stopped;
-        Self::persist(&self.directory, &self.metadata)
+        Self::persist(&self.directory, &self.metadata)?;
+        Ok(self.metadata.takes)
     }
 }
 

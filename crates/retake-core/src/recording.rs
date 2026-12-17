@@ -5,11 +5,16 @@ use crate::{
     meter::Analyzer,
     monitor::Reading,
     raw::{Phase, Raw},
+    takes::{Edit, Takes},
 };
 use serde::Serialize;
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -20,6 +25,9 @@ pub struct Snapshot {
     pub title: String,
     pub path: PathBuf,
     pub frames: u64,
+    pub takes: Takes,
+    pub discarded_frames: u64,
+    pub last_edit: Option<AppliedEdit>,
     pub reading: Reading,
     pub warning: Option<String>,
 }
@@ -32,9 +40,59 @@ pub enum Command {
     Stop,
 }
 
-type Request = (Command, Sender<Snapshot>);
-pub struct Recording {
+#[derive(Clone, Copy, Serialize)]
+pub struct AppliedEdit {
+    pub sequence: u64,
+    pub action: Edit,
+    pub frame: u64,
+    pub discarded: u64,
+}
+
+enum Request {
+    Transport(Command, Sender<Snapshot>),
+    Edit {
+        sequence: u64,
+        action: Edit,
+        frame: u64,
+    },
+}
+
+#[derive(Default)]
+struct Clock {
+    sequence: u64,
+    offset: u64,
+    cursor: Arc<AtomicU64>,
+}
+
+/// Serializes stamping and enqueueing, without waiting for disk or the worker.
+/// The audio callback only touches the atomic cursor of its own stream.
+#[derive(Clone)]
+pub struct Editor {
+    clock: Arc<Mutex<Clock>>,
     sender: Sender<Request>,
+}
+
+impl Editor {
+    pub fn submit(&self, action: Edit) -> Result<u64, String> {
+        let mut clock = self
+            .clock
+            .lock()
+            .map_err(|_| "Recording clock unavailable")?;
+        let frame = clock.offset + clock.cursor.load(Ordering::Acquire);
+        clock.sequence += 1;
+        self.sender
+            .send(Request::Edit {
+                sequence: clock.sequence,
+                action,
+                frame,
+            })
+            .map_err(|_| "Recording stopped")?;
+        Ok(clock.sequence)
+    }
+}
+
+pub struct Recording {
+    pub editor: Editor,
     worker: Option<thread::JoinHandle<Result<(), String>>>,
 }
 
@@ -48,13 +106,18 @@ impl Recording {
         mut open: impl FnMut() -> Result<Capture, String> + Send + 'static,
     ) -> Result<Self, String> {
         let (sender, receiver) = mpsc::channel();
+        let clock = Arc::new(Mutex::new(Clock::default()));
+        let editor = Editor {
+            sender,
+            clock: clock.clone(),
+        };
         let worker = thread::Builder::new()
             .name("raw-recorder".into())
             .spawn(move || {
                 let capture = open()?;
                 let raw = Raw::create(&root, &title, capture.rate, capture.channels)?;
                 let path = raw.path();
-                Session::new(raw, capture)
+                Session::new(raw, capture, clock)
                     .run(receiver, open)
                     .map_err(|error| {
                         format!("{error} Check the partial recording at {}", path.display())
@@ -62,13 +125,13 @@ impl Recording {
             })
             .map_err(|e| e.to_string())?;
         Ok(Self {
-            sender,
+            editor,
             worker: Some(worker),
         })
     }
     pub fn request(&mut self, command: Command) -> Result<Snapshot, String> {
         let (send, recv) = mpsc::channel();
-        let _ = self.sender.send((command, send));
+        let _ = self.editor.sender.send(Request::Transport(command, send));
         if let Ok(status) = recv.recv() {
             return Ok(status);
         }
@@ -92,6 +155,8 @@ impl Drop for Recording {
 }
 
 struct Session {
+    clock: Arc<Mutex<Clock>>,
+    last_edit: Option<AppliedEdit>,
     raw: Raw,
     capture: Option<Capture>,
     format: String,
@@ -104,9 +169,12 @@ struct Session {
 }
 
 impl Session {
-    fn new(raw: Raw, capture: Capture) -> Self {
+    fn new(raw: Raw, capture: Capture, clock: Arc<Mutex<Clock>>) -> Self {
+        clock.lock().unwrap().cursor = capture.cursor.clone();
         let analyzer = Analyzer::new(capture.rate, capture.channels);
         Self {
+            clock,
+            last_edit: None,
             raw,
             format: capture.format.clone(),
             capture: Some(capture),
@@ -125,6 +193,9 @@ impl Session {
             title: m.title.clone(),
             path: self.raw.path(),
             frames: m.total_frames,
+            takes: m.takes.clone(),
+            discarded_frames: m.takes.discarded(),
+            last_edit: self.last_edit,
             warning: self.warning.clone(),
             reading: Reading {
                 rate: m.sample_rate,
@@ -179,6 +250,14 @@ impl Session {
                     && input.format == self.format =>
             {
                 self.raw.resume()?;
+                {
+                    let mut clock = self
+                        .clock
+                        .lock()
+                        .map_err(|_| "Recording clock unavailable")?;
+                    clock.offset = self.raw.metadata().total_frames;
+                    clock.cursor = input.cursor.clone();
+                }
                 self.capture = Some(input);
                 self.warning = None;
                 self.last_input = Instant::now();
@@ -217,11 +296,31 @@ impl Session {
         loop {
             self.tick()?;
             let (command, reply) = match receiver.recv_timeout(Duration::from_millis(5)) {
-                Ok(pair) => pair,
+                Ok(Request::Transport(command, reply)) => (command, reply),
+                Ok(Request::Edit {
+                    sequence,
+                    action,
+                    frame,
+                }) => {
+                    // Drain up to at least the published position. Later audio
+                    // belongs to the new attempt even if already on disk.
+                    if frame > self.raw.metadata().total_frames {
+                        self.drain()?;
+                    }
+                    if let Some(discarded) = self.raw.edit(action, frame)? {
+                        self.last_edit = Some(AppliedEdit {
+                            sequence,
+                            action,
+                            frame,
+                            discarded,
+                        });
+                    }
+                    continue;
+                }
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => {
                     self.suspend()?;
-                    return self.raw.finish();
+                    return self.raw.finish().map(|_| ());
                 }
             };
             match command {
@@ -230,7 +329,7 @@ impl Session {
                 Command::Stop => {
                     self.suspend()?;
                     let mut status = self.snapshot();
-                    self.raw.finish()?;
+                    status.takes = self.raw.finish()?;
                     status.phase = Phase::Stopped;
                     let _ = reply.send(status);
                     return Ok(());
@@ -247,6 +346,67 @@ mod tests {
     use super::*;
     use Command::*;
     use hound::WavReader;
+    #[test]
+    fn queued_edits_use_capture_positions_even_when_writer_is_behind() {
+        use Edit::*;
+        let dir = tempfile::tempdir().unwrap();
+        let raw = Raw::create(dir.path(), "delayed", 48000, 2).unwrap();
+        let capture = Capture::synthetic(48000, 2, &[0.5; 640], 640, false);
+        let cursor = capture.cursor.clone();
+        let (sender, receiver) = mpsc::channel();
+        let editor = Editor {
+            sender,
+            clock: Arc::default(),
+        };
+        let session = Session::new(raw, capture, editor.clock.clone());
+        // Hold the worker until all callbacks and commands have arrived.
+        for (frame, action) in [
+            (100, Checkpoint),
+            (200, Checkpoint),
+            (230, Retake),
+            (260, Retake),
+            (280, Extended),
+        ] {
+            cursor.store(frame, Ordering::Release);
+            editor.submit(action).unwrap();
+        }
+        cursor.store(320, Ordering::Release);
+        let (tx, rx) = mpsc::channel();
+        editor.sender.send(Request::Transport(Stop, tx)).unwrap();
+        session.run(receiver, || unreachable!()).unwrap();
+        let stopped = rx.recv().unwrap();
+        assert_eq!(stopped.frames - stopped.discarded_frames, 140);
+        assert_eq!(stopped.takes.confirmed()[1].start, 280);
+        assert_eq!(stopped.takes.attempt_start(), 320);
+        let last = stopped.last_edit.unwrap();
+        assert_eq!((last.sequence, last.frame, last.discarded), (5, 280, 120));
+        assert_eq!(WavReader::open(stopped.path).unwrap().duration(), 320);
+    }
+
+    #[test]
+    fn pause_preserves_the_clock_and_same_frame_submission_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut recording = Recording::spawn(dir.path().into(), "pause".into(), || {
+            Ok(Capture::synthetic(48000, 2, &[0.; 6], 6, false))
+        })
+        .unwrap();
+        for expected in [3, 6] {
+            if expected == 6 {
+                recording.request(Resume).unwrap();
+            }
+            assert_eq!(recording.request(Pause).unwrap().frames, expected);
+            recording.editor.submit(Edit::Checkpoint).unwrap();
+            recording.editor.submit(Edit::Retake).unwrap();
+        }
+        for _ in 0..3 {
+            recording.editor.submit(Edit::Extended).unwrap();
+        }
+        let stopped = recording.request(Stop).unwrap();
+        assert_eq!(stopped.takes.retakes(), 2);
+        assert_eq!(stopped.last_edit.unwrap().sequence, 6);
+        assert_eq!(stopped.discarded_frames, 6);
+        assert!(stopped.takes.confirmed().is_empty());
+    }
     #[test]
     fn slow_consumer_drains_prefix_and_pauses_on_overflow() {
         let dir = tempfile::tempdir().unwrap();
