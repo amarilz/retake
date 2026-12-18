@@ -102,11 +102,23 @@ pub struct Recording {
 
 impl Recording {
     pub fn start(root: PathBuf, title: String, id: String) -> Result<Self, String> {
-        Self::spawn(root, title, move || Capture::open(&id))
+        Self::start_with(root, title, id, &crate::preferences::Preferences::default())
+    }
+    pub fn start_with(
+        root: PathBuf,
+        title: String,
+        id: String,
+        prefs: &crate::preferences::Preferences,
+    ) -> Result<Self, String> {
+        let format = prefs.into();
+        Self::spawn(root, title, prefs.fade_ms, move || {
+            Capture::open(&id, format)
+        })
     }
     fn spawn(
         root: PathBuf,
         title: String,
+        fade_ms: u16,
         mut open: impl FnMut() -> Result<Capture, String> + Send + 'static,
     ) -> Result<Self, String> {
         let (sender, receiver) = mpsc::channel();
@@ -122,7 +134,7 @@ impl Recording {
                 let raw = Raw::create(&root, &title, capture.rate, capture.channels)?;
                 let path = raw.path();
                 Session::new(raw, capture, clock)
-                    .run(receiver, open)
+                    .run(receiver, open, fade_ms)
                     .map_err(|error| {
                         format!("{error} Check the partial recording at {}", path.display())
                     })
@@ -298,6 +310,7 @@ impl Session {
         mut self,
         receiver: Receiver<Request>,
         mut open: impl FnMut() -> Result<Capture, String>,
+        fade_ms: u16,
     ) -> Result<(), String> {
         loop {
             self.tick()?;
@@ -335,7 +348,7 @@ impl Session {
                 Command::Stop => {
                     self.suspend()?;
                     let mut status = self.snapshot();
-                    let job = Export::new(status.path.clone(), self.raw.metadata(), 7);
+                    let job = Export::new(status.path.clone(), self.raw.metadata(), fade_ms);
                     status.takes = self.raw.finish()?;
                     status.export = Some(job.save(None, Conflict::Ask));
                     status.retry = Some(job);
@@ -382,7 +395,7 @@ mod tests {
         cursor.store(320, Ordering::Release);
         let (tx, rx) = mpsc::channel();
         editor.sender.send(Request::Transport(Stop, tx)).unwrap();
-        session.run(receiver, || unreachable!()).unwrap();
+        session.run(receiver, || unreachable!(), 12).unwrap();
         let stopped = rx.recv().unwrap();
         assert_eq!(stopped.frames - stopped.discarded_frames, 140);
         assert_eq!(stopped.takes.confirmed()[1].start, 280);
@@ -404,6 +417,7 @@ mod tests {
             &std::fs::read(stopped.path.with_file_name("session.json")).unwrap(),
         )
         .unwrap();
+        assert_eq!(data["clean"]["render"]["fade_ms"], 12);
         assert_eq!(
             data["clean"]["render"]["joins"],
             serde_json::json!([{"frame":100,"pause":false,"retake":true}])
@@ -413,7 +427,7 @@ mod tests {
     #[test]
     fn pause_preserves_the_clock_and_same_frame_submission_order() {
         let dir = tempfile::tempdir().unwrap();
-        let mut recording = Recording::spawn(dir.path().into(), "pause".into(), || {
+        let mut recording = Recording::spawn(dir.path().into(), "pause".into(), 7, || {
             Ok(Capture::synthetic(48000, 2, &[0.; 6], 6, false))
         })
         .unwrap();
@@ -438,7 +452,7 @@ mod tests {
     #[test]
     fn slow_consumer_drains_prefix_and_pauses_on_overflow() {
         let dir = tempfile::tempdir().unwrap();
-        let mut worker = Recording::spawn(dir.path().into(), "slow".into(), || {
+        let mut worker = Recording::spawn(dir.path().into(), "slow".into(), 7, || {
             Ok(Capture::synthetic(48000, 2, &[0.5; 10], 6, false))
         })
         .unwrap();
@@ -462,7 +476,7 @@ mod tests {
             Capture::synthetic(44100, 1, &[-0.5; 3], 8, false),
         ]
         .into_iter();
-        let mut worker = Recording::spawn(dir.path().into(), "loss".into(), move || {
+        let mut worker = Recording::spawn(dir.path().into(), "loss".into(), 7, move || {
             Ok(streams.next().unwrap())
         })
         .unwrap();
@@ -484,7 +498,7 @@ mod tests {
     #[test]
     fn paused_worker_excludes_time_and_drains_short_blocks() {
         let dir = tempfile::tempdir().unwrap();
-        let mut worker = Recording::spawn(dir.path().into(), "pause".into(), || {
+        let mut worker = Recording::spawn(dir.path().into(), "pause".into(), 7, || {
             Ok(Capture::synthetic(48000, 2, &[0.; 14], 16, false))
         })
         .unwrap();
@@ -496,7 +510,7 @@ mod tests {
     #[test]
     fn missing_device_creates_no_session() {
         let dir = tempfile::tempdir().unwrap();
-        let mut worker = Recording::spawn(dir.path().into(), "missing".into(), || {
+        let mut worker = Recording::spawn(dir.path().into(), "missing".into(), 7, || {
             Err("No input".into())
         })
         .unwrap();

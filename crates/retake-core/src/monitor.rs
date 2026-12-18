@@ -82,6 +82,17 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn start(id: String, test: bool) -> Result<Self, String> {
+        Self::start_with(
+            id,
+            test,
+            (&crate::preferences::Preferences::default()).into(),
+        )
+    }
+    pub fn start_with(
+        id: String,
+        test: bool,
+        format: crate::input::InputFormat,
+    ) -> Result<Self, String> {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let state = shared.clone();
@@ -89,7 +100,7 @@ impl Monitor {
         let worker = thread::Builder::new()
             .name("input-monitor".into())
             .spawn(move || {
-                if let Err(error) = run(&id, test, &state, &cancel)
+                if let Err(error) = run(&id, test, format, &state, &cancel)
                     && let Ok(mut data) = state.lock()
                 {
                     data.error = Some(error);
@@ -130,8 +141,14 @@ impl Drop for Monitor {
     }
 }
 
-fn run(id: &str, test: bool, shared: &Mutex<Shared>, stop: &AtomicBool) -> Result<(), String> {
-    let mut capture = Capture::open(id)?;
+fn run(
+    id: &str,
+    test: bool,
+    format: crate::input::InputFormat,
+    shared: &Mutex<Shared>,
+    stop: &AtomicBool,
+) -> Result<(), String> {
+    let mut capture = Capture::open(id, format)?;
     let (rate, channels) = (capture.rate, capture.channels);
     let mut analyzer = Analyzer::new(rate, channels);
     let mut block = vec![0.; analyzer.samples_per_window()];

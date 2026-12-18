@@ -15,6 +15,7 @@ use std::sync::{
 
 #[derive(Serialize)]
 pub struct Input {
+    pub formats: Vec<InputFormat>,
     pub id: String,
     pub name: String,
     pub is_default: bool,
@@ -28,6 +29,10 @@ pub fn inputs() -> Result<Vec<Input>, String> {
         .filter_map(|device| {
             let id = device.id().ok()?;
             Some(Input {
+                formats: device
+                    .supported_input_configs()
+                    .map(formats)
+                    .unwrap_or_default(),
                 is_default: Some(&id) == default.as_ref(),
                 id: id.to_string(),
                 name: device.description().ok()?.name().to_owned(),
@@ -36,31 +41,66 @@ pub fn inputs() -> Result<Vec<Input>, String> {
         .collect())
 }
 
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct InputFormat {
+    pub channels: u16,
+    pub rate: u32,
+}
+
+impl From<&crate::preferences::Preferences> for InputFormat {
+    fn from(p: &crate::preferences::Preferences) -> Self {
+        Self {
+            channels: p.channels,
+            rate: p.rate,
+        }
+    }
+}
+fn supported(r: &SupportedStreamConfigRange) -> bool {
+    r.channels() > 0
+        && r.min_sample_rate() > 0
+        && matches!(
+            r.sample_format(),
+            Format::F32 | Format::F64 | Format::I16 | Format::I24 | Format::I32 | Format::U16
+        )
+}
+
+fn formats(ranges: impl Iterator<Item = SupportedStreamConfigRange>) -> Vec<InputFormat> {
+    let mut options = vec![];
+    for r in ranges.filter(supported) {
+        let low = r.min_sample_rate();
+        let high = r.max_sample_rate();
+        for rate in [
+            low, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000, high,
+        ] {
+            if (low..=high).contains(&rate) {
+                options.push(InputFormat {
+                    channels: r.channels(),
+                    rate,
+                })
+            }
+        }
+    }
+    options.sort();
+    options.dedup();
+    options
+}
+
 fn choose(
     ranges: impl Iterator<Item = SupportedStreamConfigRange>,
+    preferred: InputFormat,
 ) -> Option<SupportedStreamConfig> {
     ranges
-        .filter(|r| {
-            r.channels() > 0
-                && r.min_sample_rate() > 0
-                && matches!(
-                    r.sample_format(),
-                    Format::F32
-                        | Format::F64
-                        | Format::I16
-                        | Format::I24
-                        | Format::I32
-                        | Format::U16
-                )
-        })
+        .filter(supported)
         .map(|r| {
-            let rate = 48000u32.clamp(r.min_sample_rate(), r.max_sample_rate());
+            let rate = preferred
+                .rate
+                .clamp(r.min_sample_rate(), r.max_sample_rate());
             r.with_sample_rate(rate)
         })
         .min_by_key(|r| {
             (
-                r.channels() != 1,
-                r.sample_rate().abs_diff(48000),
+                r.channels() != preferred.channels,
+                r.sample_rate().abs_diff(preferred.rate),
                 r.channels(),
                 r.sample_format().sample_size() < 3,
             )
@@ -121,7 +161,7 @@ pub struct Capture {
     pub format: String,
 }
 impl Capture {
-    pub fn open(id: &str) -> Result<Self, String> {
+    pub fn open(id: &str, preferred: InputFormat) -> Result<Self, String> {
         let device = cpal::default_host()
             .input_devices()
             .map_err(|e| e.to_string())?
@@ -131,6 +171,7 @@ impl Capture {
             device
                 .supported_input_configs()
                 .map_err(|e| e.to_string())?,
+            preferred,
         )
         .ok_or("No supported microphone format")?;
         let channels = config.channels();
@@ -240,10 +281,29 @@ mod tests {
     fn prefers_mono_48k_and_falls_back_to_available_formats() {
         let stereo = range(2, 44100, 44100);
         let mono = range(1, 32000, 96000);
-        let selected = choose([stereo, mono].into_iter()).unwrap();
+        let default = InputFormat {
+            channels: 1,
+            rate: 48000,
+        };
+        let preferred = InputFormat {
+            channels: 2,
+            rate: 44100,
+        };
+        let choices = formats([mono, stereo, mono].into_iter());
+        assert!(choices.contains(&preferred) && choices.contains(&default));
+        assert!(!choices.contains(&InputFormat {
+            channels: 2,
+            rate: 48000
+        }));
+        let selected = choose([mono, stereo].into_iter(), preferred).unwrap();
+        assert_eq!((selected.channels(), selected.sample_rate()), (2, 44100));
+        let selected = choose([stereo, mono].into_iter(), default).unwrap();
         assert_eq!((selected.channels(), selected.sample_rate()), (1, 48000));
-        assert_eq!(choose([stereo].into_iter()).unwrap().sample_rate(), 44100);
-        assert!(choose(std::iter::empty()).is_none());
+        assert_eq!(
+            choose([stereo].into_iter(), default).unwrap().sample_rate(),
+            44100
+        );
+        assert!(choose(std::iter::empty(), default).is_none());
     }
     #[test]
     fn overflow_never_publishes_partial_stereo_frames() {
