@@ -11,8 +11,8 @@ use std::sync::{
     Mutex,
     atomic::{AtomicU8, Ordering},
 };
-use tauri::Manager;
 use tauri::State;
+use tauri::{Emitter, Manager};
 
 #[derive(Default)]
 pub struct Audio(Mutex<InputState>, ExitGuard, Mutex<Option<Editor>>);
@@ -199,6 +199,7 @@ pub async fn start_recording<R: tauri::Runtime>(
         let prefs = settings::load_preferences(app.clone())?;
         let root = settings::root(&app, &prefs)?;
         let audio = app.state::<Audio>();
+        let updates;
         {
             let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
             if generation != state.generation {
@@ -210,6 +211,7 @@ pub async fn start_recording<R: tauri::Runtime>(
             audio.1.set(ACTIVE);
             match Recording::start(root, title, id) {
                 Ok(worker) => {
+                    updates = worker.updates();
                     *audio.2.lock().map_err(|_| "Edit queue unavailable")? =
                         Some(worker.editor.clone());
                     state.recovery = None;
@@ -221,7 +223,19 @@ pub async fn start_recording<R: tauri::Runtime>(
                 }
             }
         }
-        audio.command("status")
+        let result = audio.command("status")?;
+        if let Some((snapshot, _)) = &result {
+            let path = snapshot.path.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                for update in updates {
+                    let _ = app.emit("recording-progress", &update);
+                }
+                // Final status owns the export retry job. Fetch it once through
+                // the normal command path on automatic stops or worker errors.
+                let _ = app.emit("recording-ended", path);
+            });
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?

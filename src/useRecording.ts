@@ -67,10 +67,11 @@ export function useRecording(ready: boolean) {
 		setConfirm(response?.[1] ?? false);
 	}, []);
 
-	const pausedRefresh = useRef<(() => void) | null>(null);
-	const paused = snapshot?.phase === "paused";
+	const refreshAfterEdit = useRef<(() => void) | null>(null);
+	const phase = snapshot?.phase;
+	const path = snapshot?.path;
 	useEffect(() => {
-		if (!ready || !paused || busy) return;
+		if (!ready || phase === "stopped" || busy) return;
 		let cancelled = false;
 		let queue = Promise.resolve();
 		function refresh(action: "status" | "check_input") {
@@ -82,20 +83,49 @@ export function useRecording(ready: boolean) {
 					const result = await invoke<Response>("recording_command", {
 						action,
 					});
-					if (!stale()) update(result);
+					if (!stale()) {
+						// A terminal response consumes the worker and its export job.
+						// Ignore queued notifications for the same session.
+						if (result?.[0].phase === "stopped") cancelled = true;
+						update(result);
+					}
 				} catch (e) {
-					if (!stale()) setError(String(e));
+					if (!stale()) {
+						if (action === "status") update(null);
+						setError(String(e));
+					}
 				}
 			});
 		}
 		const status = () => refresh("status");
 		const check = () => refresh("check_input");
-		pausedRefresh.current = status;
+		if (!phase) {
+			status();
+			return () => {
+				cancelled = true;
+			};
+		}
+		refreshAfterEdit.current = status;
 		const subscriptions = [
 			listen("audio-inputs-changed", check),
+			listen<string>("recording-ended", ({ payload }) => {
+				if (payload === path) status();
+			}),
+			listen<Snapshot>("recording-progress", ({ payload }) => {
+				if (cancelled || lock.current || payload.path !== path) return;
+				setSnapshot((current) =>
+					current?.phase === "recording" &&
+					current.path === path &&
+					payload.frames >= current.frames &&
+					(payload.last_edit?.sequence ?? 0) >=
+						(current.last_edit?.sequence ?? 0)
+						? payload
+						: current,
+				);
+			}),
 			listen("recording-close-requested", status),
 		];
-		// Reconcile changes that happened while the worker was entering pause.
+		// Reconcile changes that happened while the listeners were being installed.
 		void Promise.all(subscriptions)
 			.then(check)
 			.catch((e) => {
@@ -103,44 +133,11 @@ export function useRecording(ready: boolean) {
 			});
 		return () => {
 			cancelled = true;
-			pausedRefresh.current = null;
+			refreshAfterEdit.current = null;
 			for (const subscription of subscriptions)
 				void subscription.then((unlisten) => unlisten()).catch(() => {});
 		};
-	}, [ready, paused, busy, update]);
-
-	useEffect(() => {
-		if (!ready || snapshot?.phase === "stopped" || snapshot?.phase === "paused")
-			return;
-		let cancelled = false;
-		let timer: number;
-		async function poll() {
-			if (lock.current) {
-				timer = window.setTimeout(poll, 50);
-				return;
-			}
-			const n = generation.current;
-			try {
-				const result = await invoke<Response>("recording_command", {
-					action: "status",
-				});
-				if (cancelled) return;
-				if (result?.[0].phase === "stopped" || n === generation.current) {
-					update(result);
-					if (!result) return;
-				}
-			} catch (e) {
-				if (cancelled) return;
-				if (n === generation.current) setError(String(e));
-			}
-			timer = window.setTimeout(poll, 50);
-		}
-		void poll();
-		return () => {
-			cancelled = true;
-			clearTimeout(timer);
-		};
-	}, [ready, update, snapshot?.phase]);
+	}, [ready, phase, path, busy, update]);
 
 	// Serialize enqueue acknowledgements only. Disk writes happen on the worker.
 	const pending = useRef(Promise.resolve());
@@ -149,7 +146,7 @@ export function useRecording(ready: boolean) {
 		pending.current = pending.current.then(async () => {
 			try {
 				await invoke<number>("edit_recording", { action });
-				pausedRefresh.current?.();
+				refreshAfterEdit.current?.();
 			} catch (e) {
 				setError(String(e));
 			}

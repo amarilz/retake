@@ -58,7 +58,31 @@ pub struct AppliedEdit {
     pub discarded: u64,
 }
 
+// Keep only the newest snapshot if the desktop is busy. The receiver
+// releases the slot before serializing or interacting with the webview.
+type Latest = Arc<Mutex<Option<Snapshot>>>;
+struct Publisher {
+    latest: Latest,
+    signal: mpsc::SyncSender<()>,
+}
+pub struct Updates {
+    latest: Latest,
+    signal: Receiver<()>,
+}
+impl Iterator for Updates {
+    type Item = Snapshot;
+    fn next(&mut self) -> Option<Snapshot> {
+        while self.signal.recv().is_ok() {
+            if let Some(snapshot) = self.latest.lock().unwrap().take() {
+                return Some(snapshot);
+            }
+        }
+        None
+    }
+}
+
 enum Request {
+    Subscribe(Publisher),
     Transport(Command, Sender<Snapshot>),
     Edit {
         sequence: u64,
@@ -158,6 +182,21 @@ impl Recording {
             worker: Some(worker),
         })
     }
+    pub fn updates(&self) -> Updates {
+        let latest = Latest::default();
+        let (signal, receiver) = mpsc::sync_channel(1);
+        let publisher = Publisher {
+            latest: latest.clone(),
+            signal,
+        };
+        let _ = self.editor.sender.send(Request::Subscribe(publisher));
+        self.editor.wake.unpark();
+        Updates {
+            latest,
+            signal: receiver,
+        }
+    }
+
     pub fn request(&mut self, command: Command) -> Result<Snapshot, String> {
         let (send, recv) = mpsc::channel();
         let _ = self.editor.sender.send(Request::Transport(command, send));
@@ -402,13 +441,18 @@ impl Session {
         wait: crate::wake::Parker,
         mut open: impl FnMut() -> Result<Capture, String>,
     ) -> Result<(), String> {
+        let mut publisher: Option<Publisher> = None;
+        let mut last_update = Instant::now();
+        let mut published_frames = 0;
         loop {
+            let active = self.capture.is_some();
             if let Some(input) = &self.capture {
                 input.wake.register(&wait);
             }
             self.tick()?;
             if self.at_limit() {
                 let status = self.finish_at_limit()?;
+                drop(publisher);
                 while let Ok(request) = receiver.recv() {
                     if let Request::Transport(_, reply) = request {
                         let _ = reply.send(status);
@@ -416,6 +460,19 @@ impl Session {
                     }
                 }
                 return Ok(());
+            }
+            let frames = self.raw.metadata().total_frames;
+            if let Some(output) = &publisher
+                && active
+                && (self.capture.is_none()
+                    || (frames != published_frames
+                        && last_update.elapsed() >= Duration::from_millis(50)))
+            {
+                let snapshot = self.snapshot();
+                *output.latest.lock().unwrap() = Some(snapshot);
+                let _ = output.signal.try_send(());
+                last_update = Instant::now();
+                published_frames = frames;
             }
             // A notification arriving between try_recv and park leaves a token.
             // Only safety deadlines can wake an idle stream without an event.
@@ -429,6 +486,10 @@ impl Session {
                     } else {
                         wait.park();
                     }
+                    continue;
+                }
+                Ok(Request::Subscribe(output)) => {
+                    publisher = Some(output);
                     continue;
                 }
                 Ok(Request::Transport(command, reply)) => (command, reply),
@@ -641,6 +702,43 @@ mod tests {
         assert_eq!(status.input_ready, Some(true));
         assert_eq!(status.phase, Phase::Paused);
         assert_eq!(status.frames, 2);
+    }
+
+    #[test]
+    fn samples_wake_the_writer_and_publish_without_status_requests() {
+        let root = tempfile::tempdir().unwrap();
+        let (capture, mut feed) = Capture::accelerated();
+        let mut input = Some(capture);
+        let mut worker = Recording::spawn(root.path().into(), "Live".into(), move || {
+            Ok(input.take().unwrap())
+        })
+        .unwrap();
+        let updates = worker.updates();
+        worker.request(Status).unwrap();
+        thread::sleep(Duration::from_millis(60));
+        feed(&[0.1; 480]);
+        updates
+            .signal
+            .recv_timeout(Duration::from_millis(500))
+            .unwrap();
+        assert_eq!(updates.latest.lock().unwrap().take().unwrap().frames, 480);
+        assert!(
+            updates
+                .signal
+                .recv_timeout(Duration::from_millis(80))
+                .is_err()
+        );
+        // A fault must wake the writer even when no samples were queued.
+        feed(&vec![0.1; 48001]);
+        updates
+            .signal
+            .recv_timeout(Duration::from_millis(500))
+            .unwrap();
+        let paused = updates.latest.lock().unwrap().take().unwrap();
+        assert_eq!(paused.phase, Phase::Paused);
+        assert!(paused.warning.unwrap().contains("overflow"));
+        worker.request(Stop).unwrap();
+        assert!(updates.into_iter().next().is_none());
     }
 
     #[test]

@@ -188,7 +188,7 @@ it("shows acknowledged edits while paused and preserves clean time after Stop", 
 	expect(screen.getByText("1")).toBeTruthy();
 });
 
-it("queues distinct shortcuts ahead of Stop even before the next status poll", async () => {
+it("queues distinct shortcuts ahead of Stop even before the next progress event", async () => {
 	phase = "recording";
 	render(<App />);
 	await screen.findByText("Recording");
@@ -308,6 +308,10 @@ it("warns before capacity runs out and accepts a worker-initiated stop", async (
 	expect(screen.getByText(/00:01:30 remaining/)).toBeTruthy();
 	phase = "stopped";
 	edits = { warning: "Recording stopped safely before the disk space limit." };
+	events.dispatchEvent(
+		Object.assign(new Event("recording-ended"), { payload: snapshot.path }),
+	);
+	events.dispatchEvent(new Event("audio-inputs-changed"));
 	await screen.findByText(/Recording stopped safely/);
 	expect(screen.getByText("Start Recording")).toBeTruthy();
 });
@@ -383,4 +387,37 @@ it("handles quit requests that arrive after entering pause without a timer", asy
 	click("Continue Recording");
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(phase).toBe("paused");
+});
+
+it("uses pushed progress and device events without active status polling", async () => {
+	phase = "recording";
+	render(<App />);
+	await screen.findByText("Recording");
+	await waitFor(() =>
+		expect(call).toHaveBeenCalledWith("recording_command", {
+			action: "check_input",
+		}),
+	);
+	vi.useFakeTimers();
+	const before = call.mock.calls.length;
+	await act(async () => vi.advanceTimersByTimeAsync(30000));
+	expect(call.mock.calls).toHaveLength(before);
+	vi.useRealTimers();
+	function progress(path: string, frames: number) {
+		events.dispatchEvent(
+			Object.assign(new Event("recording-progress"), {
+				payload: { ...snapshot, phase, path, frames },
+			}),
+		);
+	}
+	act(() => {
+		progress(snapshot.path, 144000);
+		progress(snapshot.path, 96000);
+		progress("previous.wav", 480000);
+	});
+	expect(screen.getByText("00:00:03")).toBeTruthy();
+	phase = "paused";
+	edits = { input_ready: false, warning: "Input disconnected" };
+	events.dispatchEvent(new Event("audio-inputs-changed"));
+	await screen.findByText(/Waiting for the original/);
 });
