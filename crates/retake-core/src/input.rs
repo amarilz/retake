@@ -21,6 +21,20 @@ pub struct Input {
     pub is_default: bool,
 }
 
+/// Device ids with their default flag, without probing formats, so polling
+/// stays cheap and never opens a stream.
+pub fn snapshot() -> Result<Vec<(String, bool)>, String> {
+    let host = cpal::default_host();
+    let default = host.default_input_device().and_then(|d| d.id().ok());
+    let devices = host.input_devices().map_err(|e| e.to_string())?;
+    Ok(devices
+        .filter_map(|device| {
+            let id = device.id().ok()?;
+            Some((id.to_string(), Some(&id) == default.as_ref()))
+        })
+        .collect())
+}
+
 pub fn inputs() -> Result<Vec<Input>, String> {
     let host = cpal::default_host();
     let default = host.default_input_device().and_then(|d| d.id().ok());

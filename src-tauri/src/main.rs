@@ -64,6 +64,18 @@ fn main() {
         })
         .map_err(|status| eprintln!("Cannot observe Core Audio devices: {status}"))
     };
+    // Other platforms lack a device notification API that cpal exposes.
+    #[cfg(not(target_os = "macos"))]
+    let _events = {
+        let handle = app.handle().clone();
+        retake_core::input_watch::Watch::start(
+            std::time::Duration::from_secs(2),
+            retake_core::input::snapshot,
+            move || {
+                let _ = handle.emit("audio-inputs-changed", ());
+            },
+        )
+    };
     app.run(|app, event| match event {
         tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::CloseRequested { api, .. },

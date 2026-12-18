@@ -2,6 +2,7 @@
 mod capacity;
 pub mod export;
 pub mod input;
+pub mod input_watch;
 pub mod library;
 pub mod meter;
 pub mod monitor;
