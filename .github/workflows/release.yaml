@@ -72,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: macos
-          path: target/universal-apple-darwin/release/bundle/dmg/Retake_*_universal.dmg*
+          path: target/universal-apple-darwin/release/bundle/dmg/Retake_*_universal.dmg
           if-no-files-found: error
           overwrite: true
 
@@ -136,11 +136,6 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           version="${TAG#v}"
-          files=()
-          for asset in "Retake_${version}_universal.dmg" "Retake_${version}_amd64.deb" \
-            "Retake_${version}_amd64.AppImage"; do
-            sha256sum --check "$asset.sha256"
-            files+=("$asset" "$asset.sha256")
-          done
-          gh release create "$TAG" "${files[@]}" \
+          gh release create "$TAG" "Retake_${version}_universal.dmg" \
+            "Retake_${version}_amd64.deb" "Retake_${version}_amd64.AppImage" \
             --target "$GITHUB_SHA" --title "Retake $TAG" --notes-file release-notes.md

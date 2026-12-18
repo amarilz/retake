@@ -19,4 +19,3 @@ for arch in arm64 x86_64; do
   [[ " $architectures " == *" $arch "* ]] || { echo "Missing $arch" >&2; exit 1; }
 done
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
-shasum -a 256 "$image" > "$image.sha256"

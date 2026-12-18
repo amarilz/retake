@@ -18,7 +18,7 @@ Retake provides x86_64 Linux builds on [Retake releases](https://github.com/amar
 - **Ubuntu and Debian:** download `Retake_<version>_amd64.deb` and run `sudo apt install ./Retake_<version>_amd64.deb`. Open Retake from the application menu.
 - **Other distributions:** download `Retake_<version>_amd64.AppImage`, run `chmod +x Retake_<version>_amd64.AppImage`, then start the AppImage. AppImages need FUSE 2: if it does not start, install `libfuse2` (`libfuse2t64` on Ubuntu 24.04 and later).
 
-To verify a download, run `sha256sum --check` on the matching `.sha256` file from the same release.
+To verify a download, compare the output of `sha256sum <file>` with the SHA-256 digest GitHub shows next to that file on the release page.
 
 ## Run locally
 
@@ -101,13 +101,13 @@ On Ubuntu or Debian x86_64, after `npm ci`, build and verify the Debian package 
 ./scripts/build-linux.sh
 ```
 
-The packages and their checksums are in `target/release/linux/`.
+The packages are in `target/release/linux/`.
 
 ## Releases
 
 A push to `main` runs the [Release workflow](.github/workflows/release.yaml). You can also run it manually on `main` from GitHub Actions. For a new release, update [VERSION](VERSION), run `npm run sync-version` and commit the changes before merging.
 
-The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG, an x86_64 Debian package and AppImage built on Ubuntu 22.04, and a SHA-256 checksum for each.
+The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG and an x86_64 Debian package and AppImage built on Ubuntu 22.04.
 
 To build and verify the same DMG locally on macOS after `npm ci`, run
 
@@ -116,4 +116,4 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 bash scripts/build-dmg.sh
 ```
 
-The DMG and checksum are in `target/universal-apple-darwin/release/bundle/dmg/`.
+The DMG is in `target/universal-apple-darwin/release/bundle/dmg/`.
