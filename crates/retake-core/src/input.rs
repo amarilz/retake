@@ -21,6 +21,47 @@ pub struct Input {
     pub is_default: bool,
 }
 
+fn listed(id: &str) -> bool {
+    !cfg!(target_os = "linux") || linux::listed(id)
+}
+
+fn display_name(id: &str, name: &str) -> String {
+    if cfg!(target_os = "linux") {
+        linux::name(id, name).to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// ALSA lists every card several times through plugins (`hw`, `dsnoop`,
+/// `front`, ...) and adds PCMs that are not microphones. Show the PipeWire or
+/// PulseAudio `default` PCM, which follows the system sound settings and
+/// reaches Bluetooth inputs, plus one format-converting `plughw` entry per
+/// card. Hidden ids stay openable, so saved selections keep working.
+mod linux {
+    pub const SYSTEM_INPUT: &str = "Input selected in system sound settings";
+
+    pub fn listed(id: &str) -> bool {
+        let Some(pcm) = id.strip_prefix("alsa:") else {
+            return false;
+        };
+        pcm == "default"
+            || pcm.strip_prefix("plughw:CARD=").is_some_and(|card| {
+                card.split(',').next().is_some_and(|name| {
+                    !name.is_empty() && !name.bytes().all(|b| b.is_ascii_digit())
+                })
+            })
+    }
+
+    pub fn name<'a>(id: &str, name: &'a str) -> &'a str {
+        if id == "alsa:default" {
+            SYSTEM_INPUT
+        } else {
+            name
+        }
+    }
+}
+
 /// Device ids with their default flag, without probing formats, so polling
 /// stays cheap and never opens a stream.
 pub fn snapshot() -> Result<Vec<(String, bool)>, String> {
@@ -30,7 +71,8 @@ pub fn snapshot() -> Result<Vec<(String, bool)>, String> {
     Ok(devices
         .filter_map(|device| {
             let id = device.id().ok()?;
-            Some((id.to_string(), Some(&id) == default.as_ref()))
+            let shown = id.to_string();
+            listed(&shown).then(|| (shown, Some(&id) == default.as_ref()))
         })
         .collect())
 }
@@ -42,6 +84,10 @@ pub fn inputs() -> Result<Vec<Input>, String> {
     Ok(devices
         .filter_map(|device| {
             let id = device.id().ok()?;
+            let shown = id.to_string();
+            if !listed(&shown) {
+                return None;
+            }
             Some(Input {
                 wav: device
                     .supported_input_configs()
@@ -51,8 +97,8 @@ pub fn inputs() -> Result<Vec<Input>, String> {
                         crate::raw::WavFormat::new(config.sample_rate(), config.channels())
                     }),
                 is_default: Some(&id) == default.as_ref(),
-                id: id.to_string(),
-                name: device.description().ok()?.name().to_owned(),
+                name: display_name(&shown, device.description().ok()?.name()),
+                id: shown,
             })
         })
         .collect())
@@ -373,6 +419,50 @@ impl Capture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn linux_list_keeps_the_system_input_and_one_entry_per_card() {
+        let ids = [
+            "alsa:null",
+            "alsa:pipewire",
+            "alsa:pulse",
+            "alsa:default",
+            "alsa:hw:CARD=PCH,DEV=0",
+            "alsa:plughw:CARD=PCH,DEV=0",
+            "alsa:sysdefault:CARD=PCH",
+            "alsa:front:CARD=PCH,DEV=0",
+            "alsa:dsnoop:CARD=PCH,DEV=0",
+            "alsa:hw:CARD=0,DEV=0",
+            "alsa:plughw:CARD=0,DEV=0",
+            "alsa:plughw:CARD=Earbuds,DEV=0",
+            "jack:system",
+        ];
+        let visible: Vec<_> = ids.into_iter().filter(|id| linux::listed(id)).collect();
+        assert_eq!(
+            visible,
+            [
+                "alsa:default",
+                "alsa:plughw:CARD=PCH,DEV=0",
+                "alsa:plughw:CARD=Earbuds,DEV=0"
+            ]
+        );
+    }
+    #[test]
+    fn linux_system_input_gets_a_readable_name() {
+        assert_eq!(
+            linux::name(
+                "alsa:default",
+                "Default ALSA Output (currently PipeWire Media Server)"
+            ),
+            linux::SYSTEM_INPUT
+        );
+        assert_eq!(
+            linux::name(
+                "alsa:plughw:CARD=PCH,DEV=0",
+                "HDA Intel PCH, ALC3204 Analog"
+            ),
+            "HDA Intel PCH, ALC3204 Analog"
+        );
+    }
     fn range(ch: u16, min: u32, max: u32) -> SupportedStreamConfigRange {
         SupportedStreamConfigRange::new(
             ch,
