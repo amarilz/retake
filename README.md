@@ -2,6 +2,8 @@
 
 Retake is an offline narration recorder for macOS and Linux. It saves the full recording as a RAW WAV and exports a Clean WAV without discarded takes.
 
+![Retake while recording, with checkpoints and discarded retakes on the session timeline](assets/screenshot.png)
+
 ## Install on macOS
 
 1. Download the universal `.dmg` for Apple Silicon and Intel from [Retake releases](https://github.com/amarilz/retake/releases).
