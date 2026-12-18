@@ -73,8 +73,8 @@ it("saves supported formats, timing and folder and applies the new bindings", as
 	expect((screen.getByLabelText("Microphone") as HTMLSelectElement).value).toBe(
 		"jack",
 	);
-	click("Try Controls");
-	expect(screen.getByText("K")).toBeTruthy();
+	click("Settings");
+	expect(screen.getByDisplayValue("K")).toBeTruthy();
 });
 it("rejects duplicate keys and restores the default map", async () => {
 	bind("Checkpoint", "s");
@@ -97,6 +97,6 @@ it("retains the previous configuration after a failed save", async () => {
 	click("Save Settings");
 	await screen.findByText("Read only");
 	click("Recorder");
-	click("Try Controls");
-	expect(screen.getByText("Space")).toBeTruthy();
+	click("Settings");
+	expect(screen.getByDisplayValue("Space")).toBeTruthy();
 });

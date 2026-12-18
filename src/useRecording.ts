@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Preview, Span } from "./preview";
+import type { Span, Timeline } from "./timeline";
 import type { Reading } from "./useMicrophone";
 
 type Edit = "checkpoint" | "retake" | "extended";
@@ -37,7 +37,7 @@ type Snapshot = {
 	warning: string | null;
 };
 // Keep native coordinates in frames until formatting durations.
-export function timeline({ phase, frames, takes }: Snapshot): Preview {
+export function timeline({ phase, frames, takes }: Snapshot): Timeline {
 	return {
 		phase,
 		total: frames,

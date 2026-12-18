@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { type Action, clock } from "./preview";
 import { Controls, Statistics } from "./RecorderControls";
 import { Signal } from "./Signal";
 import { useShortcuts } from "./shortcuts";
+import { type Action, clock } from "./timeline";
 import { timeline, type useRecording } from "./useRecording";
 
 type Props = { raw: ReturnType<typeof useRecording> };
@@ -51,7 +51,7 @@ export function RecordingPanel({ raw }: Props) {
 		if (waiting && action === "pause") return;
 		if (action === "pause") void raw.command(paused ? "resume" : "pause");
 		else if (action === "stop") void raw.command("stop");
-		else if (action !== "start") raw.edit(action);
+		else raw.edit(action);
 	}
 	const focused = useShortcuts(!raw.confirm && !raw.busy, dispatch);
 	const last = snapshot?.last_edit;
@@ -78,7 +78,7 @@ export function RecordingPanel({ raw }: Props) {
 		<main className="recorder">
 			<div className="session">
 				<h1 title={path}>{title}</h1>
-				<span className="preview">
+				<span className="session-format">
 					RAW · 24-bit PCM · {clock(snapshot.remaining_seconds * 1000, true)}{" "}
 					remaining
 				</span>

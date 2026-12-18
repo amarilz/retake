@@ -10,14 +10,8 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useContext } from "react";
-import {
-	type Action,
-	clock,
-	discardedTime,
-	enabled,
-	type Preview,
-} from "./preview";
 import { ShortcutContext } from "./shortcuts";
+import { type Action, clock, enabled, type Timeline } from "./timeline";
 
 export function Controls({
 	session: s,
@@ -28,7 +22,7 @@ export function Controls({
 	waiting = false,
 	sequence = 0,
 }: {
-	session: Preview;
+	session: Timeline;
 	focused: boolean;
 	dispatch: (action: Action) => void;
 	flash?: Action;
@@ -70,12 +64,12 @@ export function Controls({
 }
 export function Statistics({
 	session: s,
-	rate = 1000,
-	lost = discardedTime(s),
+	rate,
+	lost,
 }: {
-	session: Preview;
-	rate?: number;
-	lost?: number;
+	session: Timeline;
+	rate: number;
+	lost: number;
 }) {
 	const duration = (frames: number) => clock((frames * 1000) / rate);
 	const stats = [

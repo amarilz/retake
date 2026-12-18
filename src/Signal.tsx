@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import type { Preview } from "./preview";
+import type { Timeline } from "./timeline";
 
 import type { Reading } from "./useMicrophone";
 
@@ -43,52 +43,35 @@ function Plot({ label, paint }: { label: string; paint: Paint }) {
 	);
 }
 
-// A fixed time coordinate always produces the same synthetic amplitude.
-function amplitude(t: number) {
-	const envelope = Math.abs(Math.cos(t / 430) * Math.sin(t / 870)) ** 0.7;
-	return (
-		0.02 +
-		envelope *
-			(0.25 + 0.65 * Math.abs(Math.sin(t * 0.153) * Math.cos(t * 0.035)))
-	);
-}
-
 export function paintWave(
 	ctx: CanvasRenderingContext2D,
 	w: number,
 	h: number,
-	time: number,
-	samples?: [number, number][],
+
+	samples: [number, number][],
 ) {
 	ctx.fillStyle = "#2a3235";
 	for (let x = 0; x < w; x += w / 12) ctx.fillRect(x, 0, 1, h);
 	ctx.fillRect(0, h / 2, w, 1);
 	ctx.fillStyle = "#70dfb5";
-	if (samples) {
-		const step = w / 600;
-		samples.forEach(([low, high], index) => {
-			const top = ((1 - Math.min(1, Math.max(high, 0))) * h) / 2;
-			const bottom = ((1 - Math.max(-1, Math.min(low, 0))) * h) / 2;
-			ctx.fillRect(
-				w - (samples.length - index) * step,
-				top,
-				Math.max(1, step),
-				Math.max(1, bottom - top),
-			);
-		});
-		return;
-	}
-	for (let x = w - 2; x >= 0; x -= 3) {
-		const magnitude = amplitude(time - ((w - x) * 12000) / w);
-		ctx.fillRect(x, ((1 - magnitude) * h) / 2, 2, h * magnitude);
-	}
+	const step = w / 600;
+	samples.forEach(([low, high], index) => {
+		const top = ((1 - Math.min(1, Math.max(high, 0))) * h) / 2;
+		const bottom = ((1 - Math.max(-1, Math.min(low, 0))) * h) / 2;
+		ctx.fillRect(
+			w - (samples.length - index) * step,
+			top,
+			Math.max(1, step),
+			Math.max(1, bottom - top),
+		);
+	});
 }
 
 export function paintTimeline(
 	ctx: CanvasRenderingContext2D,
 	w: number,
 	h: number,
-	s: Preview,
+	s: Timeline,
 ) {
 	const y = (h - 8) / 2;
 	ctx.fillStyle = s.total ? "#66d8a9" : "#33393e";
@@ -109,16 +92,10 @@ export function Signal({
 	session: s,
 	reading,
 }: {
-	session: Preview;
+	session: Timeline;
 	reading?: Reading;
 }) {
-	const time = s.total;
-	const simulated = s.phase !== "idle" && !reading;
-	const level = reading
-		? Math.round(reading.meter.dbfs)
-		: !simulated
-			? -120
-			: -30 + Math.round(20 * amplitude(time));
+	const level = Math.round(reading?.meter.dbfs ?? -120);
 	return (
 		<>
 			<section className="signal">
@@ -127,24 +104,14 @@ export function Signal({
 					<span>
 						{reading
 							? `${reading.rate} Hz · ${reading.channels} ch · ${reading.format}`
-							: simulated
-								? "12 s · Simulated"
-								: "Microphone off"}
+							: "Microphone off"}
 					</span>
 				</div>
 				<div className="wave">
 					<Plot
-						label={
-							simulated ? "Simulated input waveform" : "Microphone waveform"
-						}
+						label="Microphone waveform"
 						paint={(ctx, w, h) =>
-							paintWave(
-								ctx,
-								w,
-								h,
-								time,
-								simulated ? undefined : (reading?.meter.waveform ?? []),
-							)
+							paintWave(ctx, w, h, reading?.meter.waveform ?? [])
 						}
 					/>
 				</div>

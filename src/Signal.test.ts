@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { initial } from "./preview";
 import { paintTimeline, paintWave } from "./Signal";
+import { emptyTimeline } from "./timeline";
 
 function context() {
 	const fillRect = vi.fn();
@@ -9,7 +9,7 @@ function context() {
 it("renders proportional discarded intervals, checkpoints and cursor", () => {
 	const { ctx, fillRect } = context();
 	paintTimeline(ctx, 200, 20, {
-		...initial(),
+		...emptyTimeline(),
 		total: 1000,
 		confirmed: [{ start: 0, end: 250 }],
 		discarded: [{ start: 250, end: 750 }],
@@ -23,21 +23,12 @@ it("renders proportional discarded intervals, checkpoints and cursor", () => {
 });
 it("draws an empty timeline without a phantom cursor", () => {
 	const { ctx, fillRect } = context();
-	paintTimeline(ctx, 520, 20, initial());
+	paintTimeline(ctx, 520, 20, emptyTimeline());
 	expect(fillRect).toHaveBeenCalledTimes(1);
-});
-it("keeps the waveform stable while paused and scrolls on advance", () => {
-	function frame(t: number) {
-		const { ctx, fillRect } = context();
-		paintWave(ctx, 700, 80, t);
-		return fillRect.mock.calls;
-	}
-	expect(frame(50)).toEqual(frame(50));
-	expect(frame(50)).not.toEqual(frame(100));
 });
 it("right-aligns live peaks and leaves a silent input flat", () => {
 	const { ctx, fillRect } = context();
-	paintWave(ctx, 600, 100, 0, [
+	paintWave(ctx, 600, 100, [
 		[-0.5, 1],
 		[0, 0],
 	]);

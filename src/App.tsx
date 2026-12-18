@@ -5,15 +5,14 @@ import version from "../VERSION?raw";
 import { ExportResult } from "./ExportResult";
 import { Microphone } from "./Microphone";
 import { defaults, type Preferences } from "./preferences";
-import { clock, discardedTime, running } from "./preview";
-import { Controls, Statistics } from "./RecorderControls";
+import { Statistics } from "./RecorderControls";
 import { RecordingPanel } from "./RecordingPanel";
 import { type Entry, Sessions } from "./Sessions";
 import { Settings } from "./Settings";
 import { Signal } from "./Signal";
-import { ShortcutContext, useShortcuts } from "./shortcuts";
+import { ShortcutContext } from "./shortcuts";
+import { clock, emptyTimeline } from "./timeline";
 import { useMicrophone } from "./useMicrophone";
-import { usePreview } from "./usePreview";
 import { timeline, useRecording } from "./useRecording";
 
 const pages = [
@@ -29,8 +28,6 @@ export function App() {
 	const [pageBusy, setPageBusy] = useState(false);
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
-	const { session: preview, dispatch, feedback } = usePreview();
-	const active = running(preview);
 	const mic = useMicrophone(connection === "Ready", preferences.device);
 	const testing = mic.phase !== "off";
 	const raw = useRecording(connection === "Ready");
@@ -61,14 +58,12 @@ export function App() {
 			current = false;
 		};
 	}, [ready, preferences.folder]);
-	const saved = raw.snapshot?.phase === "stopped" && !active && !testing;
+	const saved = raw.snapshot?.phase === "stopped" && !testing;
 	const recorded = saved ? raw.snapshot : undefined;
-	const s = recorded ? timeline(recorded) : preview;
+	const s = recorded ? timeline(recorded) : emptyTimeline();
 	const rate = recorded?.reading.rate ?? 1000;
-	const locked = active || testing || raw.active || raw.busy;
-	const focused = useShortcuts(active, dispatch, preferences.bindings);
-	const paused = s.phase === "paused";
-	const lost = recorded?.discarded_frames ?? discardedTime(s);
+	const locked = testing || raw.active || raw.busy;
+	const lost = recorded?.discarded_frames ?? 0;
 	useEffect(() => {
 		invoke<string>("recorder_state")
 			.then(async (state) => {
@@ -164,25 +159,17 @@ export function App() {
 						</div>
 					)}
 					<div className="session">
-						{active ? (
-							<h1>{name.trim() || "Untitled session"}</h1>
-						) : (
-							<input
-								aria-label="Session name"
-								placeholder="Session name (optional)"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-							/>
-						)}
-						<span className="preview">
-							{testing
-								? "Microphone · Temporary only"
-								: active
-									? "Preview · No audio saved"
-									: "RAW · 24-bit PCM"}
+						<input
+							aria-label="Session name"
+							placeholder="Session name (optional)"
+							value={name}
+							onChange={(e) => setName(e.target.value)}
+						/>
+						<span className="session-format">
+							{testing ? "Microphone · Temporary only" : "RAW · 24-bit PCM"}
 						</span>
 					</div>
-					{!active && <Microphone mic={mic} />}
+					<Microphone mic={mic} />
 					<div className="time">
 						<output data-phase={s.phase}>
 							{testing
@@ -195,88 +182,47 @@ export function App() {
 									}[mic.phase]
 								: s.phase === "idle"
 									? connection
-									: paused
-										? "Paused"
-										: active
-											? "Recording"
-											: "Stopped"}
+									: "Stopped"}
 						</output>
 						<div className="digits">
 							{clock(((s.total - lost) * 1000) / rate, true)}
 						</div>
 						<span>Clean Audio</span>
 					</div>
-					<Signal
-						session={s}
-						reading={saved ? raw.snapshot?.reading : mic.reading}
-					/>
+					<Signal session={s} reading={recorded?.reading ?? mic.reading} />
 					<Statistics session={s} rate={rate} lost={lost} />
 					<footer>
-						<div aria-live="polite" className="feedback">
-							{active && !focused ? (
-								<span className="warning">
-									Shortcuts inactive · Focus this window to resume
-								</span>
-							) : (
-								feedback?.text
-							)}
-						</div>
-						{active ? (
-							<Controls
-								session={s}
-								dispatch={dispatch}
-								focused={focused}
-								flash={feedback?.action}
-							/>
-						) : (
-							<>
-								{raw.error && (
-									<p role="alert" className="raw-path testing">
-										{raw.error}
-									</p>
-								)}
-								{saved && (
-									<ExportResult
-										result={recorded?.export}
-										busy={raw.busy}
-										error={raw.error}
-										recover={raw.recover}
-									/>
-								)}
-								{raw.snapshot?.phase === "stopped" && !testing && (
-									<p className="raw-path">
-										Saved RAW · {raw.snapshot.path} ·{" "}
-										{clock(raw.snapshot.reading.elapsed_ms, true)}{" "}
-										{raw.snapshot.warning}
-									</p>
-								)}
-								<div className="start-actions">
-									<button
-										type="button"
-										className="start"
-										disabled={
-											testing || raw.busy || !mic.id || connection !== "Ready"
-										}
-										onClick={() =>
-											raw.command("start", { id: mic.id, title: name })
-										}
-									>
-										<span />
-										{raw.busy && !saved ? "Starting…" : "Start Recording"}
-									</button>
-									<button
-										type="button"
-										disabled={testing || raw.busy || connection !== "Ready"}
-										onClick={() => {
-											raw.clearSaved();
-											dispatch("start");
-										}}
-									>
-										Try Controls
-									</button>
-								</div>
-							</>
+						{raw.error && (
+							<p role="alert" className="raw-path testing">
+								{raw.error}
+							</p>
 						)}
+						{saved && (
+							<ExportResult
+								result={recorded?.export}
+								busy={raw.busy}
+								error={raw.error}
+								recover={raw.recover}
+							/>
+						)}
+						{recorded && (
+							<p className="raw-path">
+								Saved RAW · {recorded.path} ·{" "}
+								{clock(recorded.reading.elapsed_ms, true)} {recorded.warning}
+							</p>
+						)}
+
+						<button
+							type="button"
+							className="start"
+							disabled={
+								testing || raw.busy || !mic.id || connection !== "Ready"
+							}
+							onClick={() => raw.command("start", { id: mic.id, title: name })}
+						>
+							<span />
+							{raw.busy && !saved ? "Starting…" : "Start Recording"}
+						</button>
 					</footer>
 				</main>
 			)}

@@ -1,14 +1,12 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { type Bindings, defaults, normalizeKey } from "./preferences";
-import type { Action } from "./preview";
+import type { Action } from "./timeline";
 export const ShortcutContext = createContext<Bindings>(defaults.bindings);
 export function useShortcuts(
 	active: boolean,
 	dispatch: (action: Action) => void,
-	bindings?: Bindings,
 ) {
-	const context = useContext(ShortcutContext);
-	const keys = bindings ?? context;
+	const keys = useContext(ShortcutContext);
 	const [focused, setFocused] = useState(true);
 	useEffect(() => {
 		let available = focused;

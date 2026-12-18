@@ -318,3 +318,30 @@ it("waits for the original input and requires manual resume after reattachment",
 	click("Resume");
 	await screen.findByText("Recording");
 });
+
+it("locks navigation and ignores shortcuts while typing or unfocused", async () => {
+	phase = "recording";
+	render(<App />);
+	await screen.findByText("Recording");
+	expect(
+		screen.getByRole("button", { name: "Settings" }).hasAttribute("disabled"),
+	).toBe(true);
+	const input = document.createElement("input");
+	document.body.append(input);
+	fireEvent.keyDown(input, { key: "d" });
+	input.remove();
+	fireEvent.blur(window);
+	expect(screen.getByText(/Shortcuts inactive/)).toBeTruthy();
+	fireEvent.keyDown(window, { key: "d" });
+	fireEvent.focus(window);
+	expect(screen.queryByText(/Shortcuts inactive/)).toBeNull();
+	fireEvent.keyDown(window, { key: "d" });
+	click("Stop");
+	await screen.findByText(/Saved RAW/);
+	expect(
+		call.mock.calls.filter(([cmd]) => cmd === "edit_recording"),
+	).toHaveLength(1);
+	expect(
+		screen.getByRole("button", { name: "Settings" }).hasAttribute("disabled"),
+	).toBe(false);
+});

@@ -9,8 +9,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExportResult } from "./ExportResult";
-import { clock } from "./preview";
 import { SessionPlayer } from "./SessionPlayer";
+import { clock } from "./timeline";
 import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
 export type Entry = {

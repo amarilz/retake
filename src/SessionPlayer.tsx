@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Gauge, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Playback, type TrackInfo } from "./playback";
-import { clock } from "./preview";
+import { clock } from "./timeline";
 
 export function SessionPlayer({
 	folder,
