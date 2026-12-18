@@ -109,7 +109,10 @@ fn restored_session_renames_only_metadata_and_exports_from_original_edits() {
         serde_json::from_slice(&fs::read(dir.join("session.json")).unwrap()).unwrap()
     };
     let mut expected = read();
-    assert_eq!(scan(root.path()).unwrap()[0].status, "Ready");
+    let entry = scan(root.path()).unwrap().remove(0);
+    assert_eq!(entry.status, "Ready");
+    let format = entry.wav.unwrap();
+    assert_eq!((format.rate, format.channels, format.bits), (1000, 1, 24));
     assert!(rename(root.path(), "archive", "  ").is_err());
     assert!(rename(root.path(), "../archive", "Escape").is_err());
     rename(root.path(), "archive", " New / title ").unwrap();

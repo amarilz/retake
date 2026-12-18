@@ -12,6 +12,7 @@ use std::{
 
 #[derive(Serialize, Debug)]
 pub struct Entry {
+    pub wav: Option<crate::raw::WavFormat>,
     pub id: Option<String>,
     pub folder: String,
     pub title: String,
@@ -159,6 +160,7 @@ fn inspect(root: &Path, name: &str) -> Result<Entry, String> {
         "RAW only"
     };
     Ok(Entry {
+        wav: Some(crate::raw::WavFormat::new(m.sample_rate, m.channels)),
         id: Some(m.id),
         folder: name.into(),
         title: m.title,
@@ -189,6 +191,7 @@ pub fn scan(root: &Path) -> Result<Vec<Entry>, String> {
             continue;
         };
         let entry = inspect(root, &name).unwrap_or_else(|e| Entry {
+            wav: None,
             id: None,
             title: name.clone(),
             folder: name,

@@ -7,7 +7,7 @@ export type WavFormat = {
 	bits: number;
 	fallback: boolean;
 };
-export function wavLabel(wav?: WavFormat | null) {
+export function wavLabel(wav?: WavFormat | null, showFallback = true) {
 	if (!wav) return "WAV format unavailable";
 	const layout =
 		wav.channels === 1
@@ -15,7 +15,7 @@ export function wavLabel(wav?: WavFormat | null) {
 			: wav.channels === 2
 				? "Stereo"
 				: `${wav.channels} ch`;
-	return `${wav.fallback ? "Fallback · " : ""}${wav.rate / 1000} kHz · ${layout} · ${wav.bits}-bit PCM`;
+	return `${showFallback && wav.fallback ? "Fallback · " : ""}${wav.rate / 1000} kHz · ${layout} · ${wav.bits}-bit PCM`;
 }
 export type Device = {
 	wav: WavFormat | null;

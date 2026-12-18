@@ -13,6 +13,7 @@ import { Sessions } from "./Sessions";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const row = {
+	wav: { rate: 44100, channels: 2, bits: 24, fallback: true },
 	id: "session-1",
 	folder: "copied",
 	title: "Episode",
@@ -45,6 +46,7 @@ it("refreshes the root and isolates a broken folder", async () => {
 	await screen.findByText("No sessions yet");
 	click("Refresh");
 	await screen.findByText("00:01:05");
+	expect(screen.getByText("44.1 kHz · Stereo · 24-bit PCM")).toBeTruthy();
 	expect(screen.getByText("00:00:40")).toBeTruthy();
 	expect(screen.getByText("2")).toBeTruthy();
 	expect(screen.getByText("Bad WAV")).toBeTruthy();

@@ -22,7 +22,7 @@ Choose a microphone. Retake prefers 48 kHz mono. It uses the closest mono rate a
 | A | Discard the current take and one confirmed block per press |
 | Space | Pause or resume |
 
-There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/Retake`. Open **Sessions** to review joins or export again. Each join preview includes up to three seconds on each side. The speed slider adjusts RAW and Clean playback from 0.1× to 2× in 0.1× steps. It starts at 1×. Playback preserves voice pitch and leaves the WAV files unchanged.
+There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/Retake`. Open **Sessions** to check the saved WAV format, review joins or export again. Each join preview includes up to three seconds on each side. The speed slider adjusts RAW and Clean playback from 0.1× to 2× in 0.1× steps. It starts at 1×. Playback preserves voice pitch and leaves the WAV files unchanged.
 
 In **Sessions**, choose **Delete** and confirm **Move to Trash** to move the entire session folder to the macOS Trash. Copies exported elsewhere stay in place. To restore a session, put its folder back in the recording directory and select **Refresh**.
 

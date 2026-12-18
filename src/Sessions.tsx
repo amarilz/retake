@@ -12,9 +12,11 @@ import { useEffect, useRef, useState } from "react";
 import { ExportResult } from "./ExportResult";
 import { SessionPlayer } from "./SessionPlayer";
 import { clock } from "./timeline";
+import { type WavFormat, wavLabel } from "./useMicrophone";
 import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
 export type Entry = {
+	wav: WavFormat | null;
 	id: string | null;
 	recovered: boolean;
 	folder: string;
@@ -235,6 +237,9 @@ export function Sessions({
 						<div className="flex items-start justify-between gap-4">
 							<div className="min-w-0">
 								<h2>{row.title}</h2>
+								{row.wav && (
+									<div className="text-sm">{wavLabel(row.wav, false)}</div>
+								)}
 								{row.created_at && (
 									<time dateTime={row.created_at}>
 										{date.format(new Date(row.created_at))}
