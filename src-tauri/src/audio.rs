@@ -331,7 +331,13 @@ pub async fn session_command<R: tauri::Runtime>(
     tauri::async_runtime::spawn_blocking(move || {
         let root = recording_root(&app)?;
         let audio = app.state::<Audio>();
-        audio.library_action(&root, &folder, &action, title.as_deref())
+        audio.library_action(
+            &root,
+            &folder,
+            &action,
+            title.as_deref(),
+            settings::load_preferences(app.clone())?.fade_ms,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -344,6 +350,7 @@ impl Audio {
         folder: &str,
         action: &str,
         title: Option<&str>,
+        fade_ms: u16,
     ) -> Result<Option<Outcome>, String> {
         use retake_core::library;
         let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
@@ -353,6 +360,16 @@ impl Audio {
         match action {
             "open" => crate::recovery::open_folder(&library::folder(root, folder)?)?,
             "rename" => library::rename(root, folder, title.ok_or("Missing title")?)?,
+            "recover" => {
+                self.1.set(ACTIVE);
+                let result = retake_core::repair::recover(root, folder, fade_ms).map(|job| {
+                    let outcome = job.save(None, retake_core::export::Conflict::Ask);
+                    state.recovery = Some(Recovery::new(job, &outcome, false));
+                    Some(outcome)
+                });
+                self.1.set(IDLE);
+                return result;
+            }
             "export" => {
                 let (job, suggested) = library::manual_export(root, folder)?;
                 let mut recovery = Recovery::manual(job, suggested);
@@ -374,19 +391,35 @@ impl Audio {
 mod tests {
     use super::*;
     #[test]
+    fn recovery_finalizes_before_export_and_cannot_run_twice() {
+        let audio = Audio::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut raw = retake_core::raw::Raw::create(dir.path(), "Test", 48000, 1).unwrap();
+        raw.append(&[0.3; 300]).unwrap();
+        raw.flush().unwrap();
+        drop(raw);
+        let entry = &retake_core::library::scan(dir.path()).unwrap()[0];
+        let recover = || audio.library_action(dir.path(), &entry.folder, "recover", None, 7);
+        assert!(matches!(recover(), Ok(Some(Outcome::Saved { .. }))));
+        assert!(recover().is_err());
+        assert!(!audio.confirm_close());
+        let saved = &retake_core::library::scan(dir.path()).unwrap()[0];
+        assert!(saved.recovered && saved.status == "Ready");
+    }
+    #[test]
     fn library_rejects_unscoped_actions_and_missing_titles() {
         let audio = Audio::default();
         let root = std::path::Path::new("/unused");
-        for action in ["open", "export", "rename", "replace"] {
+        for action in ["open", "export", "rename", "replace", "recover"] {
             assert!(
                 audio
-                    .library_action(root, "../outside", action, Some("Title"))
+                    .library_action(root, "../outside", action, Some("Title"), 7)
                     .is_err()
             );
         }
         assert_eq!(
             audio
-                .library_action(root, "session", "rename", None)
+                .library_action(root, "session", "rename", None, 7)
                 .unwrap_err(),
             "Missing title"
         );

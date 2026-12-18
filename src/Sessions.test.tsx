@@ -135,3 +135,23 @@ it("disables empty exports and accepts cancellation in the native picker", async
 	await screen.findByText("Clean export cancelled");
 	expect(call).toHaveBeenCalledTimes(2);
 });
+
+it("offers recovery once and refreshes the finalized session", async () => {
+	call
+		.mockResolvedValueOnce([
+			{ ...row, status: "Interrupted", can_export: false },
+		])
+		.mockResolvedValueOnce({ status: "saved", path: "Restored-clean.wav" })
+		.mockResolvedValueOnce([{ ...row, recovered: true }]);
+	render(<Sessions back={() => {}} />);
+	await screen.findByText("Recover Session");
+	expect(screen.queryByText("Player")).toBeNull();
+	click("Recover Session");
+	await screen.findByText(/Recovered · Ready/);
+	expect(call).toHaveBeenCalledWith("session_command", {
+		action: "recover",
+		folder: "copied",
+	});
+	expect(screen.queryByText("Recover Session")).toBeNull();
+	expect(screen.getByText(/Restored-clean.wav/)).toBeTruthy();
+});

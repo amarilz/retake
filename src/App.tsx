@@ -7,7 +7,7 @@ import { defaults, type Preferences } from "./preferences";
 import { clock, discardedTime, running } from "./preview";
 import { Controls, Statistics } from "./RecorderControls";
 import { RecordingPanel } from "./RecordingPanel";
-import { Sessions } from "./Sessions";
+import { type Entry, Sessions } from "./Sessions";
 import { Settings } from "./Settings";
 import { Signal } from "./Signal";
 import { ShortcutContext, useShortcuts } from "./shortcuts";
@@ -33,6 +33,33 @@ export function App() {
 	const mic = useMicrophone(connection === "Ready", preferences.device);
 	const testing = mic.phase !== "off";
 	const raw = useRecording(connection === "Ready");
+	const [scanError, setScanError] = useState("");
+	const [pending, setPending] = useState(false);
+	const ready = connection === "Ready";
+	useEffect(() => {
+		if (!ready) return;
+		let current = true;
+		async function check() {
+			try {
+				const rows = await invoke<Entry[]>("list_sessions");
+				if (current)
+					setPending(
+						rows?.some((row) => row.status === "Interrupted") ?? false,
+					);
+			} catch (e) {
+				if (current)
+					setScanError(
+						`Cannot check ${preferences.folder ?? "the recording folder"} for interrupted sessions. ${String(e)}`,
+					);
+			}
+		}
+		setPending(false);
+		setScanError("");
+		void check();
+		return () => {
+			current = false;
+		};
+	}, [ready, preferences.folder]);
 	const saved = raw.snapshot?.phase === "stopped" && !active && !testing;
 	const recorded = saved ? raw.snapshot : undefined;
 	const s = recorded ? timeline(recorded) : preview;
@@ -75,7 +102,10 @@ export function App() {
 								pageBusy ||
 								(locked && label !== "Recorder")
 							}
-							onClick={() => setPage(label)}
+							onClick={() => {
+								setPage(label);
+								if (label === "Sessions") setPending(false);
+							}}
 						>
 							<Icon size={16} />
 							{label}
@@ -110,6 +140,25 @@ export function App() {
 				/>
 			) : (
 				<main className="recorder">
+					{scanError && (
+						<p role="alert" className="testing">
+							{scanError}
+						</p>
+					)}
+					{pending && !locked && (
+						<div className="session" role="status">
+							<span>Interrupted recording found</span>
+							<button
+								type="button"
+								onClick={() => {
+									setPending(false);
+									setPage("Sessions");
+								}}
+							>
+								Review Recovery
+							</button>
+						</div>
+					)}
 					<div className="session">
 						{active ? (
 							<h1>{name.trim() || "Untitled session"}</h1>

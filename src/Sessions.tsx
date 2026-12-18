@@ -13,7 +13,8 @@ import { clock } from "./preview";
 import { SessionPlayer } from "./SessionPlayer";
 import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
-type Entry = {
+export type Entry = {
+	recovered: boolean;
 	folder: string;
 	title: string;
 	created_at: string | null;
@@ -81,11 +82,14 @@ export function Sessions({
 			current = false;
 		};
 	}, [loading]);
-	async function command(folder: string, action: "open" | "rename" | "export") {
+	async function command(
+		folder: string,
+		action: "open" | "rename" | "export" | "recover",
+	) {
 		setBusy(true);
 		setError("");
 		try {
-			if (action === "export") {
+			if (action === "export" || action === "recover") {
 				setListening("");
 				setExportFolder(folder);
 				setOutcome(null);
@@ -96,6 +100,10 @@ export function Sessions({
 				action,
 				...(action === "rename" ? { title: title.trim() } : {}),
 			});
+			if (action === "recover") {
+				setOutcome(result);
+				setLoading(true);
+			}
 			if (action === "export") setOutcome(result ?? { status: "cancelled" });
 			if (action === "rename") {
 				setEntries((rows) =>
@@ -152,9 +160,16 @@ export function Sessions({
 								)}
 							</div>
 							<span className="session-state" data-state={row.status}>
+								{row.recovered ? "Recovered · " : ""}
 								{row.status}
 							</span>
 						</div>
+						{row.status === "Interrupted" && (
+							<p>
+								Recovery keeps the original WAV, finalizes available audio and
+								exports Clean. Unsaved edits cannot be restored.
+							</p>
+						)}
 						{row.issue && <p className="issue">{row.issue}</p>}
 						<div className="session-details">
 							{row.created_at && (
@@ -171,6 +186,15 @@ export function Sessions({
 								</div>
 							)}
 							<div className="flex flex-wrap gap-2">
+								{row.status === "Interrupted" && (
+									<button
+										type="button"
+										disabled={busy}
+										onClick={() => command(row.folder, "recover")}
+									>
+										Recover Session
+									</button>
+								)}
 								{row.created_at && row.status !== "Interrupted" && (
 									<button
 										type="button"

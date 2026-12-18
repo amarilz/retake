@@ -169,3 +169,22 @@ it("never silently switches an unavailable saved input to the system microphone"
 	expect(button("Start Recording").disabled).toBe(true);
 	expect(button("Test Microphone").disabled).toBe(true);
 });
+
+it("offers recovery at startup without modifying interrupted sessions", async () => {
+	vi.mocked(invoke).mockImplementation(async (cmd) => {
+		if (cmd === "recorder_state") return "ready";
+		if (cmd === "load_preferences") return defaults;
+		if (cmd === "list_inputs") return [];
+		if (cmd === "list_sessions")
+			return [{ folder: "old", title: "Old", status: "Interrupted" }];
+		return null;
+	});
+	render(<App />);
+	await screen.findByText("Review Recovery");
+	click("Review Recovery");
+	await screen.findByText("Recover Session");
+	expect(invoke).not.toHaveBeenCalledWith("session_command", {
+		action: "recover",
+		folder: "old",
+	});
+});
