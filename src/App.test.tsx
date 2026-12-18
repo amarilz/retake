@@ -17,6 +17,7 @@ it("waits for the desktop command before reporting readiness", async () => {
 	vi.mocked(invoke)
 		.mockResolvedValueOnce("ready")
 		.mockResolvedValueOnce(defaults)
+		.mockResolvedValueOnce(null)
 		.mockResolvedValueOnce([]);
 	render(<App />);
 	const brand = screen.getByText("Retake", { selector: "strong" });
@@ -36,6 +37,7 @@ async function ready() {
 	vi.mocked(invoke)
 		.mockResolvedValueOnce("ready")
 		.mockResolvedValueOnce(defaults)
+		.mockResolvedValueOnce(null)
 		.mockResolvedValueOnce([]);
 	render(<App />);
 	await screen.findByText("Ready");
@@ -51,7 +53,7 @@ it("retains the title across navigation and requires a microphone to record", as
 	fireEvent.change(screen.getByLabelText("Session name"), {
 		target: { value: "Episode 1" },
 	});
-	vi.mocked(invoke).mockResolvedValueOnce([]);
+	vi.mocked(invoke).mockResolvedValue([]);
 	click("Sessions");
 	click("Back to Recorder");
 	expect(
@@ -65,6 +67,7 @@ it("never silently switches an unavailable saved input to the system microphone"
 	vi.mocked(invoke)
 		.mockResolvedValueOnce("ready")
 		.mockResolvedValueOnce({ ...defaults, device: "missing" })
+		.mockResolvedValueOnce(null)
 		.mockResolvedValueOnce([
 			{ id: "internal", is_default: true, name: "Internal" },
 		]);

@@ -31,18 +31,20 @@ beforeEach(() => {
 		},
 	);
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-	call
-		.mockReset()
-		.mockResolvedValue(undefined)
-		.mockResolvedValueOnce("ready")
-		.mockResolvedValueOnce(defaults)
-		.mockResolvedValueOnce([
-			{ id: "1", name: "Built-in", is_default: false },
-			{ id: "2", name: "External", is_default: true },
-		]);
+	call.mockReset().mockImplementation(async (cmd) => {
+		if (cmd === "recorder_state") return "ready";
+		if (cmd === "load_preferences") return defaults;
+		if (cmd === "list_inputs")
+			return [
+				{ id: "1", name: "Built-in", is_default: false },
+				{ id: "2", name: "External", is_default: true },
+			];
+		return null;
+	});
 });
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -170,7 +172,10 @@ it("stops automatic playback even if decoding is still pending", async () => {
 it("keeps test controls disabled when no devices are available", async () => {
 	await open();
 	call.mockResolvedValueOnce([]);
-	click("Refresh microphones");
+	expect(
+		screen.queryByRole("button", { name: "Refresh microphones" }),
+	).toBeNull();
+	fireEvent.focus(window);
 	await screen.findByText("No microphone found");
 	const test = screen.getByRole("button", {
 		name: "Test Microphone",
@@ -220,4 +225,52 @@ it("restores a pinned microphone on launch and can return to the system default"
 	expect(select.selectedOptions[0].textContent).toBe(
 		"System default · Internal",
 	);
+});
+
+it("updates the system default on device changes without opening the microphone", async () => {
+	const media = new EventTarget();
+	Object.defineProperty(navigator, "mediaDevices", {
+		configurable: true,
+		value: media,
+	});
+	try {
+		await open();
+		call.mockResolvedValueOnce([{ id: "usb", name: "USB", is_default: true }]);
+		media.dispatchEvent(new Event("devicechange"));
+		await screen.findByText("System default · USB");
+		expect(screen.queryByText("External · Default")).toBeNull();
+		expect(
+			call.mock.calls.every(
+				([cmd]) => cmd !== "start_monitor" && cmd !== "start_recording",
+			),
+		).toBe(true);
+	} finally {
+		Reflect.deleteProperty(navigator, "mediaDevices");
+	}
+});
+
+it("detects removal and reconnection of a pinned input without device events", async () => {
+	await open();
+	fireEvent.change(screen.getByLabelText("Microphone"), {
+		target: { value: "1" },
+	});
+	await waitFor(() =>
+		expect(
+			(screen.getByLabelText("Microphone") as HTMLSelectElement).disabled,
+		).toBe(false),
+	);
+	vi.useFakeTimers();
+	call.mockResolvedValueOnce([{ id: "2", name: "External", is_default: true }]);
+	await act(async () => fireEvent.focus(window));
+	expect(screen.getByText("Selected microphone unavailable")).toBeTruthy();
+	expect(
+		screen
+			.getByRole("button", { name: "Start Recording" })
+			.hasAttribute("disabled"),
+	).toBe(true);
+	await act(async () => vi.advanceTimersByTimeAsync(2000));
+	expect((screen.getByLabelText("Microphone") as HTMLSelectElement).value).toBe(
+		"1",
+	);
+	expect(screen.queryByText("Selected microphone unavailable")).toBeNull();
 });

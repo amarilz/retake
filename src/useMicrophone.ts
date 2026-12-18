@@ -33,7 +33,11 @@ export type Reading = {
 };
 type Phase = "off" | "opening" | "test" | "closing" | "playing";
 
-export function useMicrophone(ready: boolean, requested = "") {
+export function useMicrophone(
+	ready: boolean,
+	requested: string,
+	visible: boolean,
+) {
 	const [devices, setDevices] = useState<Device[]>([]);
 	const unavailable = !!requested && !devices.some((d) => d.id === requested);
 	const id = unavailable
@@ -46,18 +50,40 @@ export function useMicrophone(ready: boolean, requested = "") {
 	const player = useRef<AudioContext | null>(null);
 	const generation = useRef(0);
 
-	const refresh = useCallback(async () => {
-		setError("");
-		try {
-			const inputs = await invoke<Device[]>("list_inputs");
-			setDevices(inputs);
-		} catch (e) {
-			setError(String(e));
-		}
-	}, []);
+	const [scanError, setScanError] = useState("");
 	useEffect(() => {
-		if (ready) void refresh();
-	}, [ready, refresh]);
+		if (!ready || !visible || phase !== "off") return;
+		let disposed = false;
+		let pending = false;
+		let timer: number;
+		async function scan() {
+			if (pending || disposed) return;
+			window.clearTimeout(timer);
+			pending = true;
+			try {
+				const inputs = await invoke<Device[]>("list_inputs");
+				if (disposed) return;
+				setDevices(inputs);
+				setScanError("");
+			} catch (e) {
+				if (!disposed) setScanError(`Cannot refresh microphones: ${String(e)}`);
+			} finally {
+				pending = false;
+				// WebKit can suppress devicechange when capture is handled natively.
+				if (!disposed) timer = window.setTimeout(scan, 2000);
+			}
+		}
+		const media = navigator.mediaDevices;
+		media?.addEventListener("devicechange", scan);
+		window.addEventListener("focus", scan);
+		void scan();
+		return () => {
+			disposed = true;
+			window.clearTimeout(timer);
+			media?.removeEventListener("devicechange", scan);
+			window.removeEventListener("focus", scan);
+		};
+	}, [ready, visible, phase]);
 
 	const discard = useCallback(() => {
 		generation.current++;
@@ -156,8 +182,7 @@ export function useMicrophone(ready: boolean, requested = "") {
 		requested,
 		phase,
 		reading,
-		error,
-		refresh,
+		error: error || scanError,
 		start,
 		stop,
 		discard,

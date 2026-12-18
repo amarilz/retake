@@ -28,7 +28,12 @@ export function App() {
 	const [pageBusy, setPageBusy] = useState(false);
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
-	const mic = useMicrophone(connection === "Ready", preferences.device);
+	const raw = useRecording(connection === "Ready");
+	const mic = useMicrophone(
+		connection === "Ready",
+		preferences.device,
+		page === "Recorder" && !raw.active,
+	);
 	const [deviceError, setDeviceError] = useState("");
 	async function selectDevice(device: string) {
 		const next = { ...preferences, device };
@@ -52,7 +57,6 @@ export function App() {
 		}
 	}
 	const testing = mic.phase !== "off";
-	const raw = useRecording(connection === "Ready");
 	const [scanError, setScanError] = useState("");
 	const [pending, setPending] = useState(false);
 	const ready = connection === "Ready";

@@ -1,4 +1,4 @@
-import { Mic, RefreshCw } from "lucide-react";
+import { Mic } from "lucide-react";
 import type { useMicrophone } from "./useMicrophone";
 
 export function Microphone({
@@ -42,18 +42,9 @@ export function Microphone({
 					))}
 				</select>
 				{p === "off" && (
-					<>
-						<button
-							type="button"
-							aria-label="Refresh microphones"
-							onClick={m.refresh}
-						>
-							<RefreshCw size={14} />
-						</button>
-						<button type="button" disabled={!m.id} onClick={m.start}>
-							Test Microphone
-						</button>
-					</>
+					<button type="button" disabled={!m.id} onClick={m.start}>
+						Test Microphone
+					</button>
 				)}
 				{p === "opening" && <span>Opening microphone…</span>}
 				{p === "closing" && <span>Closing microphone…</span>}

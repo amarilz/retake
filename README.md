@@ -11,7 +11,7 @@ npm ci
 npm run tauri -- dev
 ```
 
-Choose a microphone in **Recorder**. Retake remembers the selection across launches. Choose **System default** to follow the current macOS input. Retake prefers 48 kHz mono. It uses the closest mono rate available, or the closest rate across other channel layouts if mono is unavailable. At the same rate it prefers fewer channels. The recorder displays the WAV format and marks any fallback. RAW and Clean use 24-bit PCM regardless of the input sample type.
+Choose a microphone in **Recorder**. The list updates automatically when devices connect or disconnect. Retake remembers the selection across launches. Choose **System default** to follow the current macOS input. Retake prefers 48 kHz mono. It uses the closest mono rate available, or the closest rate across other channel layouts if mono is unavailable. At the same rate it prefers fewer channels. The recorder displays the WAV format and marks any fallback. RAW and Clean use 24-bit PCM regardless of the input sample type.
 
 **Test Microphone** shows live levels for three seconds, then automatically plays the recording without saving a file. Choose **Start Recording** to begin a session.
 
