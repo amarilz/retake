@@ -2517,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "retake-core"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "chrono",
  "cpal",
@@ -2534,7 +2534,7 @@ dependencies = [
 
 [[package]]
 name = "retake-desktop"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "block2",
  "dispatch2",
