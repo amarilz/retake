@@ -20,7 +20,6 @@ pub struct Preferences {
     pub channels: u16,
     pub folder: Option<PathBuf>,
     pub bindings: Bindings,
-    pub radius_seconds: u16,
 }
 
 impl Default for Preferences {
@@ -36,19 +35,14 @@ impl Default for Preferences {
                 checkpoint: "D".into(),
                 pause: "Space".into(),
             },
-            radius_seconds: 3,
         }
     }
 }
 
 impl Preferences {
     fn validate(&self) -> Result<(), String> {
-        if self.rate == 0
-            || self.channels == 0
-            || self.channels > 256
-            || !(1..=30).contains(&self.radius_seconds)
-        {
-            return Err("Invalid audio or review settings".into());
+        if self.rate == 0 || self.channels == 0 || self.channels > 256 {
+            return Err("Invalid audio settings".into());
         }
         if self.folder.as_ref().is_some_and(|p| !p.is_absolute()) {
             return Err("Choose an absolute recording folder".into());
@@ -102,14 +96,21 @@ impl Preferences {
 mod tests {
     use super::*;
     #[test]
-    fn legacy_fade_is_ignored_without_losing_review_settings() {
+    fn legacy_review_settings_are_ignored_without_losing_the_device() {
         let dir = tempfile::tempdir().unwrap();
         let mut old = serde_json::to_value(Preferences::default()).unwrap();
+        old["device"] = "mic".into();
         old["fade_ms"] = 42.into();
         old["radius_seconds"] = 8.into();
         fs::write(dir.path().join("preferences.json"), old.to_string()).unwrap();
         let prefs = Preferences::load(dir.path()).unwrap();
-        assert_eq!(prefs.radius_seconds, 8);
+        assert_eq!(prefs.device, "mic");
+        assert!(
+            serde_json::to_value(&prefs)
+                .unwrap()
+                .get("radius_seconds")
+                .is_none()
+        );
         assert!(
             serde_json::to_value(prefs)
                 .unwrap()
@@ -131,7 +132,6 @@ mod tests {
             rate: 44100,
             channels: 2,
             folder: Some(root.path().into()),
-            radius_seconds: 4,
             ..defaults.clone()
         };
         prefs.bindings.pause = "P".into();
@@ -152,9 +152,6 @@ mod tests {
             assert!(prefs.save(dir.path()).is_err());
         }
         prefs = initial.clone();
-        prefs.radius_seconds = 0;
-        assert!(prefs.save(dir.path()).is_err());
-        prefs.radius_seconds = 3;
         prefs.folder = Some(dir.path().join("missing"));
         assert!(prefs.save(dir.path()).is_err());
         assert_eq!(Preferences::load(dir.path()).unwrap(), initial);

@@ -685,7 +685,7 @@ mod tests {
             .unwrap()
             .to_str()
             .unwrap();
-        let mut track = crate::playback::Track::open(root.path(), folder, true, 3).unwrap();
+        let mut track = crate::playback::Track::open(root.path(), folder, true).unwrap();
         assert_eq!(track.info.joins.len(), 119);
         assert_eq!(track.read(339839999, 339840000).unwrap().len(), 4);
         eprintln!(

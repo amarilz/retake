@@ -53,7 +53,7 @@ fn scripted_reading_reopens_reviews_and_exports_identical_audio() {
                 .all(|v| *v == sample)
         );
     }
-    let mut track = Track::open(root.path(), &entry.folder, true, 3).unwrap();
+    let mut track = Track::open(root.path(), &entry.folder, true).unwrap();
     assert_eq!(track.info.joins.len(), 3);
     for index in 0..3 {
         let join = &track.info.joins[index];

@@ -40,7 +40,7 @@ fn stereo_reads_are_bounded_seekable_and_review_only_the_saved_clean_map() {
         .map(|p| fs::read(p).unwrap())
     };
     let before = files();
-    let mut source = Track::open(root.path(), folder, false, 3).unwrap();
+    let mut source = Track::open(root.path(), folder, false).unwrap();
     assert!(source.info.joins.is_empty());
     assert_eq!(source.read(0, 39000).unwrap().len(), 4000 * 8);
     assert!(source.read(39000, 39001).is_err());
@@ -51,7 +51,7 @@ fn stereo_reads_are_bounded_seekable_and_review_only_the_saved_clean_map() {
             [expected.to_le_bytes(), (-expected).to_le_bytes()].concat()
         );
     }
-    let mut clean = Track::open(root.path(), folder, true, 3).unwrap();
+    let mut clean = Track::open(root.path(), folder, true).unwrap();
     assert_eq!(clean.info.frames, 36000);
     let map = &clean.info.joins;
     assert_eq!(map.len(), 2);
@@ -77,13 +77,10 @@ fn fully_rejected_session_still_plays_raw() {
         .unwrap()
         .to_str()
         .unwrap();
-    assert!(Track::open(root.path(), folder, true, 3).is_err());
+    assert!(Track::open(root.path(), folder, true).is_err());
     assert_eq!(
-        Track::open(root.path(), folder, false, 3)
-            .unwrap()
-            .info
-            .frames,
+        Track::open(root.path(), folder, false).unwrap().info.frames,
         30
     );
-    assert!(Track::open(root.path(), "../other", false, 3).is_err());
+    assert!(Track::open(root.path(), "../other", false).is_err());
 }

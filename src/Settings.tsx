@@ -210,32 +210,6 @@ export function Settings({
 						</div>
 						{duplicate && <p role="alert">Each shortcut must be unique.</p>}
 					</section>
-					<section>
-						<h2>Session review</h2>
-						<div className="options">
-							<label>
-								Preview radius (seconds)
-								<input
-									type="number"
-									min="1"
-									max="30"
-									required
-									value={
-										Number.isNaN(draft.radius_seconds)
-											? ""
-											: draft.radius_seconds
-									}
-									onChange={(e) =>
-										change({ radius_seconds: e.target.valueAsNumber })
-									}
-								/>
-							</label>
-						</div>
-						<p>
-							Preview radius sets how many seconds you hear before and after
-							each join.
-						</p>
-					</section>
 				</fieldset>
 				<div className="settings-actions">
 					{error ? <p role="alert">{error}</p> : <p role="status">{message}</p>}

@@ -8,6 +8,7 @@ use hound::WavReader;
 use serde::Serialize;
 use std::{fs::File, io::BufReader, path::Path};
 
+const PREVIEW_RADIUS_SECONDS: u64 = 3;
 const MAX_SAMPLES: usize = 131072;
 
 #[derive(Debug, Serialize, Clone)]
@@ -59,7 +60,7 @@ pub struct Track {
 }
 
 impl Track {
-    pub fn open(root: &Path, name: &str, clean: bool, radius_seconds: u16) -> Result<Self, String> {
+    pub fn open(root: &Path, name: &str, clean: bool) -> Result<Self, String> {
         let dir = folder(root, name)?;
         let (data, m) = load(&dir)?;
         if m.phase != Phase::Stopped {
@@ -82,7 +83,7 @@ impl Track {
                 previews(
                     joins,
                     frames,
-                    u64::from(m.sample_rate) * u64::from(radius_seconds),
+                    u64::from(m.sample_rate) * PREVIEW_RADIUS_SECONDS,
                 )?,
             )
         } else {

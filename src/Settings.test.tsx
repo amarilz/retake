@@ -45,13 +45,14 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 });
-it("saves supported formats, timing and folder and applies the new bindings", async () => {
+it("saves supported formats and folder and applies the new bindings", async () => {
 	change("Microphone", "jack");
 	change("Preferred format", "0");
 	click("Choose Folder");
 	await screen.findByText("/Volumes/Audio");
 	expect(screen.queryByLabelText("Join fade (ms)")).toBeNull();
-	change("Preview radius (seconds)", "5");
+	expect(screen.queryByText("Session review")).toBeNull();
+	expect(screen.queryByLabelText("Preview radius (seconds)")).toBeNull();
 	bind("Checkpoint", "k");
 	click("Save Settings");
 	await screen.findByText("Settings saved");
@@ -62,7 +63,6 @@ it("saves supported formats, timing and folder and applies the new bindings", as
 			rate: 44100,
 			channels: 2,
 			folder: "/Volumes/Audio",
-			radius_seconds: 5,
 			bindings: { ...defaults.bindings, checkpoint: "K" },
 		},
 	});

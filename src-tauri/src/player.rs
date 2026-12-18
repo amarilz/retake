@@ -57,7 +57,7 @@ pub async fn open_track<R: tauri::Runtime>(
     let root = crate::settings::root(&app, &prefs)?;
     let id = app.state::<Player>().lock()?.begin();
     tauri::async_runtime::spawn_blocking(move || {
-        let track = Track::open(&root, &folder, clean, prefs.radius_seconds)?;
+        let track = Track::open(&root, &folder, clean)?;
         let info = track.info.clone();
         app.state::<Player>().lock()?.install(id, track)?;
         Ok((id, info))
