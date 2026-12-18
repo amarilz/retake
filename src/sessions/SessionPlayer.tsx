@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Gauge, Pause, Play, Scissors } from "lucide-react";
 import { useEffect, useState } from "react";
+import { clock } from "../shared/timeline";
 import { JoinReview } from "./JoinReview";
 import { Playback, type TrackInfo } from "./playback";
-import { clock } from "./timeline";
 
 export function SessionPlayer({
 	folder,

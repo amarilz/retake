@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { emptyTimeline } from "../shared/timeline";
 import { paintTimeline, paintWave } from "./Signal";
-import { emptyTimeline } from "./timeline";
 
 function context() {
 	const fillRect = vi.fn();

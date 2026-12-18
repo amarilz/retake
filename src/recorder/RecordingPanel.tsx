@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useShortcuts } from "../shared/shortcuts";
+import { type Action, clock } from "../shared/timeline";
 import { ReadingBlocks } from "./ReadingBlocks";
 import { Controls, Statistics } from "./RecorderControls";
 import { Signal } from "./Signal";
-import { useShortcuts } from "./shortcuts";
-import { type Action, clock } from "./timeline";
 import { wavLabel } from "./useMicrophone";
 import { timeline, type useRecording } from "./useRecording";
 

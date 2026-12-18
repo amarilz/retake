@@ -2,8 +2,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { App } from "./App";
-import { defaults } from "./preferences";
+import { App } from "../App";
+import { defaults } from "../shared/preferences";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));

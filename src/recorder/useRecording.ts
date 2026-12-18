@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Span, Timeline } from "./timeline";
+import type { Span, Timeline } from "../shared/timeline";
 import type { Reading, WavFormat } from "./useMicrophone";
 
 type Edit = "checkpoint" | "retake" | "extended";

@@ -6,7 +6,7 @@ import {
 	defaults,
 	normalizeKey,
 	type Preferences,
-} from "./preferences";
+} from "../shared/preferences";
 
 const actions: [keyof Bindings, string][] = [
 	["extended", "Previous"],

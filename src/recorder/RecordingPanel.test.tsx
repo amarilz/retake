@@ -9,8 +9,8 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { App } from "./App";
-import { defaults } from "./preferences";
+import { App } from "../App";
+import { defaults } from "../shared/preferences";
 
 const events = vi.hoisted(() => new EventTarget());
 vi.mock("@tauri-apps/api/event", () => ({

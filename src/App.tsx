@@ -2,18 +2,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { AudioLines, Folder, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import version from "../VERSION?raw";
-import { ExportResult } from "./ExportResult";
-import { Microphone } from "./Microphone";
-import { defaults, type Preferences } from "./preferences";
-import { Statistics } from "./RecorderControls";
-import { RecordingPanel } from "./RecordingPanel";
-import { type Entry, Sessions } from "./Sessions";
-import { Settings } from "./Settings";
-import { Signal } from "./Signal";
-import { ShortcutContext } from "./shortcuts";
-import { clock, emptyTimeline } from "./timeline";
-import { useMicrophone, wavLabel } from "./useMicrophone";
-import { timeline, useRecording } from "./useRecording";
+import { Microphone } from "./recorder/Microphone";
+import { Statistics } from "./recorder/RecorderControls";
+import { RecordingPanel } from "./recorder/RecordingPanel";
+import { Signal } from "./recorder/Signal";
+import { useMicrophone, wavLabel } from "./recorder/useMicrophone";
+import { timeline, useRecording } from "./recorder/useRecording";
+import { type Entry, Sessions } from "./sessions/Sessions";
+import { Settings } from "./settings/Settings";
+import { ExportResult } from "./shared/ExportResult";
+import { defaults, type Preferences } from "./shared/preferences";
+import { ShortcutContext } from "./shared/shortcuts";
+import { clock, emptyTimeline } from "./shared/timeline";
 
 const pages = [
 	["Recorder", AudioLines],
