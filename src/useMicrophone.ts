@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type WavFormat = {
@@ -54,34 +55,29 @@ export function useMicrophone(
 	useEffect(() => {
 		if (!ready || !visible || phase !== "off") return;
 		let disposed = false;
-		let pending = false;
-		let timer: number;
+		let revision = 0;
 		async function scan() {
-			if (pending || disposed) return;
-			window.clearTimeout(timer);
-			pending = true;
+			if (disposed) return;
+			const current = ++revision;
 			try {
 				const inputs = await invoke<Device[]>("list_inputs");
-				if (disposed) return;
+				if (disposed || current !== revision) return;
 				setDevices(inputs);
 				setScanError("");
 			} catch (e) {
-				if (!disposed) setScanError(`Cannot refresh microphones: ${String(e)}`);
-			} finally {
-				pending = false;
-				// WebKit can suppress devicechange when capture is handled natively.
-				if (!disposed) timer = window.setTimeout(scan, 2000);
+				if (!disposed && current === revision)
+					setScanError(`Cannot refresh microphones: ${String(e)}`);
 			}
 		}
-		const media = navigator.mediaDevices;
-		media?.addEventListener("devicechange", scan);
-		window.addEventListener("focus", scan);
-		void scan();
+		// Subscribe before the first scan so a change during setup cannot be lost.
+		const subscription = listen("audio-inputs-changed", scan).catch((error) => {
+			console.error("Could not listen for audio input changes", error);
+			return undefined;
+		});
+		void subscription.then(scan);
 		return () => {
 			disposed = true;
-			window.clearTimeout(timer);
-			media?.removeEventListener("devicechange", scan);
-			window.removeEventListener("focus", scan);
+			void subscription.then((unlisten) => unlisten?.());
 		};
 	}, [ready, visible, phase]);
 

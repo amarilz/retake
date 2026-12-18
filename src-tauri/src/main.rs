@@ -2,6 +2,8 @@
 
 mod audio;
 #[cfg(target_os = "macos")]
+mod input_events;
+#[cfg(target_os = "macos")]
 mod menu;
 mod player;
 mod recovery;
@@ -50,21 +52,30 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = menu::install(builder);
-    configure(builder)
+    let app = configure(builder)
         .build(tauri::generate_context!())
-        .expect("failed to build Retake")
-        .run(|app, event| match event {
-            tauri::RunEvent::WindowEvent {
-                event: tauri::WindowEvent::CloseRequested { api, .. },
-                ..
-            } if app.state::<audio::Audio>().confirm_close() => api.prevent_close(),
-            tauri::RunEvent::ExitRequested { api, .. }
-                if app.state::<audio::Audio>().confirm_close() =>
-            {
-                api.prevent_exit()
-            }
-            _ => {}
-        });
+        .expect("failed to build Retake");
+    #[cfg(target_os = "macos")]
+    let _events = {
+        use tauri::Emitter;
+        let handle = app.handle().clone();
+        input_events::InputEvents::subscribe(move || {
+            let _ = handle.emit("audio-inputs-changed", ());
+        })
+        .map_err(|status| eprintln!("Cannot observe Core Audio devices: {status}"))
+    };
+    app.run(|app, event| match event {
+        tauri::RunEvent::WindowEvent {
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if app.state::<audio::Audio>().confirm_close() => api.prevent_close(),
+        tauri::RunEvent::ExitRequested { api, .. }
+            if app.state::<audio::Audio>().confirm_close() =>
+        {
+            api.prevent_exit()
+        }
+        _ => {}
+    });
 }
 
 #[cfg(test)]

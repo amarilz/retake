@@ -6,6 +6,7 @@ import version from "../VERSION?raw";
 import { App } from "./App";
 import { defaults } from "./preferences";
 
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 HTMLCanvasElement.prototype.getContext = vi.fn(() => null);
 afterEach(() => {
@@ -18,6 +19,7 @@ it("waits for the desktop command before reporting readiness", async () => {
 		.mockResolvedValueOnce("ready")
 		.mockResolvedValueOnce(defaults)
 		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce([])
 		.mockResolvedValueOnce([]);
 	render(<App />);
 	const brand = screen.getByText("Retake", { selector: "strong" });
@@ -38,6 +40,7 @@ async function ready() {
 		.mockResolvedValueOnce("ready")
 		.mockResolvedValueOnce(defaults)
 		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce([])
 		.mockResolvedValueOnce([]);
 	render(<App />);
 	await screen.findByText("Ready");
@@ -68,6 +71,7 @@ it("never silently switches an unavailable saved input to the system microphone"
 		.mockResolvedValueOnce("ready")
 		.mockResolvedValueOnce({ ...defaults, device: "missing" })
 		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce([])
 		.mockResolvedValueOnce([
 			{ id: "internal", is_default: true, name: "Internal" },
 		]);

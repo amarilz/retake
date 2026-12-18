@@ -12,6 +12,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { defaults } from "./preferences";
 
+const events = vi.hoisted(() => new EventTarget());
+vi.mock("@tauri-apps/api/event", () => ({
+	listen: async (name: string, handler: EventListener) => {
+		events.addEventListener(name, handler);
+		return () => events.removeEventListener(name, handler);
+	},
+}));
+function changed() {
+	events.dispatchEvent(new Event("audio-inputs-changed"));
+}
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const reading = {
@@ -175,7 +185,7 @@ it("keeps test controls disabled when no devices are available", async () => {
 	expect(
 		screen.queryByRole("button", { name: "Refresh microphones" }),
 	).toBeNull();
-	fireEvent.focus(window);
+	changed();
 	await screen.findByText("No microphone found");
 	const test = screen.getByRole("button", {
 		name: "Test Microphone",
@@ -228,28 +238,19 @@ it("restores a pinned microphone on launch and can return to the system default"
 });
 
 it("updates the system default on device changes without opening the microphone", async () => {
-	const media = new EventTarget();
-	Object.defineProperty(navigator, "mediaDevices", {
-		configurable: true,
-		value: media,
-	});
-	try {
-		await open();
-		call.mockResolvedValueOnce([{ id: "usb", name: "USB", is_default: true }]);
-		media.dispatchEvent(new Event("devicechange"));
-		await screen.findByText("System default · USB");
-		expect(screen.queryByText("External · Default")).toBeNull();
-		expect(
-			call.mock.calls.every(
-				([cmd]) => cmd !== "start_monitor" && cmd !== "start_recording",
-			),
-		).toBe(true);
-	} finally {
-		Reflect.deleteProperty(navigator, "mediaDevices");
-	}
+	await open();
+	call.mockResolvedValueOnce([{ id: "usb", name: "USB", is_default: true }]);
+	changed();
+	await screen.findByText("System default · USB");
+	expect(screen.queryByText("External · Default")).toBeNull();
+	expect(
+		call.mock.calls.every(
+			([cmd]) => cmd !== "start_monitor" && cmd !== "start_recording",
+		),
+	).toBe(true);
 });
 
-it("detects removal and reconnection of a pinned input without device events", async () => {
+it("detects removal and reconnection of a pinned input on native events", async () => {
 	await open();
 	fireEvent.change(screen.getByLabelText("Microphone"), {
 		target: { value: "1" },
@@ -261,16 +262,41 @@ it("detects removal and reconnection of a pinned input without device events", a
 	);
 	vi.useFakeTimers();
 	call.mockResolvedValueOnce([{ id: "2", name: "External", is_default: true }]);
-	await act(async () => fireEvent.focus(window));
+	await act(async () => changed());
 	expect(screen.getByText("Selected microphone unavailable")).toBeTruthy();
 	expect(
 		screen
 			.getByRole("button", { name: "Start Recording" })
 			.hasAttribute("disabled"),
 	).toBe(true);
-	await act(async () => vi.advanceTimersByTimeAsync(2000));
+	const scans = () =>
+		call.mock.calls.filter(([cmd]) => cmd === "list_inputs").length;
+	const before = scans();
+	await act(async () => {
+		fireEvent.focus(window);
+		await vi.advanceTimersByTimeAsync(30000);
+	});
+	expect(scans()).toBe(before);
+	await act(async () => changed());
 	expect((screen.getByLabelText("Microphone") as HTMLSelectElement).value).toBe(
 		"1",
 	);
 	expect(screen.queryByText("Selected microphone unavailable")).toBeNull();
+});
+
+it("ignores stale input lists when device changes overlap", async () => {
+	await open();
+	let resolve!: (devices: unknown[]) => void;
+	call
+		.mockReturnValueOnce(
+			new Promise<unknown[]>((done) => {
+				resolve = done;
+			}),
+		)
+		.mockResolvedValueOnce([{ id: "usb", name: "USB", is_default: true }]);
+	changed();
+	changed();
+	await screen.findByText("System default · USB");
+	await act(async () => resolve([]));
+	expect(screen.getByText("System default · USB")).toBeTruthy();
 });
