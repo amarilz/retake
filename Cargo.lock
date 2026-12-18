@@ -2488,7 +2488,7 @@ dependencies = [
 
 [[package]]
 name = "retake-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "cpal",
@@ -2503,7 +2503,7 @@ dependencies = [
 
 [[package]]
 name = "retake-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "block2",
  "objc2-av-foundation",
