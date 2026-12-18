@@ -44,6 +44,7 @@ pub struct Snapshot {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Command {
     Status,
+    CheckInput,
     Pause,
     Resume,
     Stop,
@@ -323,25 +324,30 @@ impl Session {
     fn at_limit(&self) -> bool {
         self.budget.remaining(self.raw.metadata()) <= u64::from(self.raw.metadata().sample_rate) * 2
     }
-    fn tick(&mut self) -> Result<(), String> {
-        if self.checked.elapsed() >= Duration::from_secs(1) {
-            match Budget::check(self.raw.path().parent().unwrap(), self.raw.metadata()) {
-                Ok(budget) => self.budget = budget,
-                Err(e) => {
-                    self.warning = Some(e);
-                    return self.suspend();
-                }
-            }
-            if self.capture.is_none()
-                && let Some(device) = &self.identity
-            {
-                let m = self.raw.metadata();
-                self.input_ready = Some(device.available(m.sample_rate, m.channels, &self.format));
-            }
-            self.checked = Instant::now();
+    fn check_input(&mut self, probe: impl FnOnce(&Identity, u32, u16, &str) -> bool) {
+        if self.capture.is_none()
+            && let Some(device) = &self.identity
+        {
+            let m = self.raw.metadata();
+            self.input_ready = Some(probe(device, m.sample_rate, m.channels, &self.format));
         }
+    }
+
+    fn refresh_budget(&mut self) -> Result<(), String> {
+        self.budget = Budget::check(self.raw.path().parent().unwrap(), self.raw.metadata())?;
+        self.checked = Instant::now();
+        Ok(())
+    }
+
+    fn tick(&mut self) -> Result<(), String> {
         if self.capture.is_none() {
             return Ok(());
+        }
+        if self.checked.elapsed() >= Duration::from_secs(1)
+            && let Err(error) = self.refresh_budget()
+        {
+            self.warning = Some(error);
+            return self.suspend();
         }
         self.drain()?;
         if self.last_input.elapsed() > Duration::from_secs(2) {
@@ -366,6 +372,15 @@ impl Session {
         status.phase = Phase::Stopped;
         Ok(status)
     }
+    fn finish_at_limit(self) -> Result<Snapshot, String> {
+        let reason = self.budget.reason;
+        let mut status = self.finish()?;
+        status.warning = Some(format!(
+            "Recording stopped safely before the {reason} limit."
+        ));
+        Ok(status)
+    }
+
     fn run(
         mut self,
         receiver: Receiver<Request>,
@@ -374,11 +389,7 @@ impl Session {
         loop {
             self.tick()?;
             if self.at_limit() {
-                let reason = self.budget.reason;
-                let mut status = self.finish()?;
-                status.warning = Some(format!(
-                    "Recording stopped safely before the {reason} limit."
-                ));
+                let status = self.finish_at_limit()?;
                 while let Ok(request) = receiver.recv() {
                     if let Request::Transport(_, reply) = request {
                         let _ = reply.send(status);
@@ -387,7 +398,14 @@ impl Session {
                 }
                 return Ok(());
             }
-            let (command, reply) = match receiver.recv_timeout(Duration::from_millis(5)) {
+            // With the stream closed there is no audio to drain. Sleep until a
+            // transport command, device notification or edit arrives.
+            let request = if self.capture.is_none() {
+                receiver.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            } else {
+                receiver.recv_timeout(Duration::from_millis(5))
+            };
+            let (command, reply) = match request {
                 Ok(Request::Transport(command, reply)) => (command, reply),
                 Ok(Request::Edit {
                     sequence,
@@ -417,7 +435,15 @@ impl Session {
             };
             match command {
                 Command::Pause => self.suspend()?,
-                Command::Resume if self.capture.is_none() => self.resume(open())?,
+                Command::CheckInput => self.check_input(Identity::available),
+                Command::Resume if self.capture.is_none() => match self.refresh_budget() {
+                    Err(error) => self.warning = Some(error),
+                    Ok(()) if self.at_limit() => {
+                        let _ = reply.send(self.finish_at_limit()?);
+                        return Ok(());
+                    }
+                    Ok(()) => self.resume(open())?,
+                },
                 Command::Stop => {
                     let status = self.finish()?;
                     let _ = reply.send(status);
@@ -555,6 +581,36 @@ mod tests {
         assert_eq!(WavReader::open(status.path).unwrap().duration(), 10);
         assert!(matches!(status.export, Some(Outcome::Saved { .. })));
     }
+    #[test]
+    fn paused_input_changes_only_on_explicit_checks_and_never_resumes_itself() {
+        let root = tempfile::tempdir().unwrap();
+        let raw = Raw::create(root.path(), "Events", 48000, 1).unwrap();
+        let mut input = Capture::synthetic(48000, 1, &[0.1; 2], 8, false);
+        input.identity = Some(Identity {
+            id: "jack".into(),
+            name: "Lavalier".into(),
+        });
+        let mut session = Session::new(raw, input, Arc::default()).unwrap();
+        session.check_input(|_, _, _, _| panic!("Do not probe an active input"));
+        session.suspend().unwrap();
+        session.check_input(|device, rate, channels, format| {
+            assert_eq!(device.id, "jack");
+            assert_eq!((rate, channels), (48000, 1));
+            assert!(!format.is_empty());
+            false
+        });
+        session.checked = Instant::now() - Duration::from_secs(60);
+        let before = session.checked;
+        session.tick().unwrap();
+        assert_eq!(session.checked, before);
+        assert_eq!(session.snapshot().input_ready, Some(false));
+        session.check_input(|_, _, _, _| true);
+        let status = session.snapshot();
+        assert_eq!(status.input_ready, Some(true));
+        assert_eq!(status.phase, Phase::Paused);
+        assert_eq!(status.frames, 2);
+    }
+
     #[test]
     fn matching_format_alone_cannot_resume_a_different_device() {
         let root = tempfile::tempdir().unwrap();

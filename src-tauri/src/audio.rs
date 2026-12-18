@@ -150,6 +150,7 @@ impl Audio {
         };
         let command = match action {
             "status" => Command::Status,
+            "check_input" => Command::CheckInput,
             "pause" => Command::Pause,
             "resume" => Command::Resume,
             "cancel_close" => {

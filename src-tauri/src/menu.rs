@@ -2,7 +2,7 @@
 //! ExitRequested event. Route the menu and Cmd+Q through the same guard.
 use crate::audio::Audio;
 use tauri::{
-    Manager, Runtime,
+    Emitter, Manager, Runtime,
     menu::{Menu, MenuItem, MenuItemKind},
 };
 
@@ -34,6 +34,8 @@ pub fn install<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         .on_menu_event(|app, event| {
             if should_exit(event.id().as_ref(), &app.state::<Audio>()) {
                 app.exit(0);
+            } else if event.id().as_ref() == QUIT {
+                let _ = app.emit("recording-close-requested", ());
             }
         })
 }

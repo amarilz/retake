@@ -9,7 +9,7 @@ mod player;
 mod recovery;
 mod settings;
 use retake_core::RecorderState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[tauri::command]
 fn recorder_state() -> &'static str {
@@ -57,7 +57,6 @@ fn main() {
         .expect("failed to build Retake");
     #[cfg(target_os = "macos")]
     let _events = {
-        use tauri::Emitter;
         let handle = app.handle().clone();
         input_events::InputEvents::subscribe(move || {
             let _ = handle.emit("audio-inputs-changed", ());
@@ -68,11 +67,15 @@ fn main() {
         tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::CloseRequested { api, .. },
             ..
-        } if app.state::<audio::Audio>().confirm_close() => api.prevent_close(),
+        } if app.state::<audio::Audio>().confirm_close() => {
+            api.prevent_close();
+            let _ = app.emit("recording-close-requested", ());
+        }
         tauri::RunEvent::ExitRequested { api, .. }
             if app.state::<audio::Audio>().confirm_close() =>
         {
-            api.prevent_exit()
+            api.prevent_exit();
+            let _ = app.emit("recording-close-requested", ());
         }
         _ => {}
     });

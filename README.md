@@ -13,7 +13,7 @@ npm run tauri -- dev
 
 Choose a microphone in **Recorder**. On macOS, Core Audio notifies Retake when devices connect or disconnect or the default input changes. Retake remembers the selection across launches. Choose **System default** to follow the current macOS input. Retake prefers 48 kHz mono. It uses the closest mono rate available, or the closest rate across other channel layouts if mono is unavailable. At the same rate it prefers fewer channels. The recorder displays the WAV format and marks any fallback. RAW and Clean use 24-bit PCM regardless of the input sample type.
 
-**Test Microphone** shows live levels for three seconds, then automatically plays the recording without saving a file. Choose **Start Recording** to begin a session.
+**Test Microphone** shows live levels for three seconds, then automatically plays the recording without saving a file. Choose **Start Recording** to begin a session. While paused, Retake waits for Core Audio events. Reconnect the original microphone and press **Resume** to continue.
 
 | Default key | Action |
 | --- | --- |

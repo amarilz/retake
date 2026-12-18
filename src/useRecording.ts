@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Span, Timeline } from "./timeline";
 import type { Reading, WavFormat } from "./useMicrophone";
@@ -66,8 +67,51 @@ export function useRecording(ready: boolean) {
 		setConfirm(response?.[1] ?? false);
 	}, []);
 
+	const pausedRefresh = useRef<(() => void) | null>(null);
+	const paused = snapshot?.phase === "paused";
 	useEffect(() => {
-		if (!ready || snapshot?.phase === "stopped") return;
+		if (!ready || !paused || busy) return;
+		let cancelled = false;
+		let queue = Promise.resolve();
+		function refresh(action: "status" | "check_input") {
+			const n = generation.current;
+			const stale = () => cancelled || lock.current || generation.current !== n;
+			queue = queue.then(async () => {
+				if (stale()) return;
+				try {
+					const result = await invoke<Response>("recording_command", {
+						action,
+					});
+					if (!stale()) update(result);
+				} catch (e) {
+					if (!stale()) setError(String(e));
+				}
+			});
+		}
+		const status = () => refresh("status");
+		const check = () => refresh("check_input");
+		pausedRefresh.current = status;
+		const subscriptions = [
+			listen("audio-inputs-changed", check),
+			listen("recording-close-requested", status),
+		];
+		// Reconcile changes that happened while the worker was entering pause.
+		void Promise.all(subscriptions)
+			.then(check)
+			.catch((e) => {
+				if (!cancelled) setError(String(e));
+			});
+		return () => {
+			cancelled = true;
+			pausedRefresh.current = null;
+			for (const subscription of subscriptions)
+				void subscription.then((unlisten) => unlisten()).catch(() => {});
+		};
+	}, [ready, paused, busy, update]);
+
+	useEffect(() => {
+		if (!ready || snapshot?.phase === "stopped" || snapshot?.phase === "paused")
+			return;
 		let cancelled = false;
 		let timer: number;
 		async function poll() {
@@ -105,6 +149,7 @@ export function useRecording(ready: boolean) {
 		pending.current = pending.current.then(async () => {
 			try {
 				await invoke<number>("edit_recording", { action });
+				pausedRefresh.current?.();
 			} catch (e) {
 				setError(String(e));
 			}

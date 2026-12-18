@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { invoke } from "@tauri-apps/api/core";
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -11,7 +12,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { defaults } from "./preferences";
 
-vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+const events = vi.hoisted(() => new EventTarget());
+vi.mock("@tauri-apps/api/event", () => ({
+	listen: async (name: string, handler: EventListener) => {
+		events.addEventListener(name, handler);
+		return () => events.removeEventListener(name, handler);
+	},
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const snapshot = {
@@ -93,6 +100,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
 function click(name: string) {
@@ -313,7 +321,18 @@ it("waits for the original input and requires manual resume after reattachment",
 		screen.getByRole("button", { name: "Resume" }).hasAttribute("disabled"),
 	).toBe(true);
 	fireEvent.keyDown(window, { key: " " });
+	await waitFor(() =>
+		expect(call).toHaveBeenCalledWith("recording_command", {
+			action: "check_input",
+		}),
+	);
+	vi.useFakeTimers();
+	const before = call.mock.calls.length;
+	await act(async () => vi.advanceTimersByTimeAsync(30000));
+	expect(call.mock.calls).toHaveLength(before);
+	vi.useRealTimers();
 	edits = { input_ready: true, warning: "Input disconnected" };
+	events.dispatchEvent(new Event("audio-inputs-changed"));
 	await screen.findByText(/Original input available/);
 	expect(call).not.toHaveBeenCalledWith("recording_command", {
 		action: "resume",
@@ -347,4 +366,21 @@ it("locks navigation and ignores shortcuts while typing or unfocused", async () 
 	expect(
 		screen.getByRole("button", { name: "Settings" }).hasAttribute("disabled"),
 	).toBe(false);
+});
+
+it("handles quit requests that arrive after entering pause without a timer", async () => {
+	phase = "paused";
+	render(<App />);
+	await screen.findByText("Paused");
+	await waitFor(() =>
+		expect(call).toHaveBeenCalledWith("recording_command", {
+			action: "check_input",
+		}),
+	);
+	closing = true;
+	events.dispatchEvent(new Event("recording-close-requested"));
+	await screen.findByRole("dialog");
+	click("Continue Recording");
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(phase).toBe("paused");
 });
