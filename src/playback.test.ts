@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const destination = {};
 class Source {
+	playbackRate = { value: 1 };
 	buffer?: { getChannelData: (n: number) => Float32Array };
 	start = vi.fn();
 	stop = vi.fn();
@@ -89,4 +90,30 @@ it("stops and reports failed reads", async () => {
 	const fail = vi.fn();
 	await new Playback(1, info, fail).play(0, 40, vi.fn());
 	expect(fail).toHaveBeenCalledWith("Missing WAV");
+});
+
+it("retimes queued chunks from the current frame and retains the review endpoint", async () => {
+	const p = new Playback(1, info, vi.fn());
+	const done = vi.fn();
+	p.setSpeed(2);
+	await p.play(10, 14, done);
+	expect(sources[0].playbackRate.value).toBe(2);
+	expect(sources[1].start).toHaveBeenCalledWith(0.26);
+	time = 0.27;
+	expect(p.position).toBe(12);
+	p.setSpeed(0.1);
+	await vi.waitFor(() => expect(sources).toHaveLength(3));
+	expect(sources[1].stop).toHaveBeenCalledOnce();
+	expect(call).toHaveBeenLastCalledWith("read_track", {
+		id: 1,
+		start: 12,
+		end: 14,
+	});
+	expect(sources[2].playbackRate.value).toBe(0.1);
+	time = 3;
+	expect(p.position).toBe(13);
+	sources[2].onended?.();
+	expect(done).toHaveBeenCalledOnce();
+	p.setSpeed(1);
+	expect(done).toHaveBeenCalledOnce();
 });

@@ -29,6 +29,20 @@ export class Playback {
 	private queue: Queued[] = [];
 	private generation = 0;
 	private cursor = 0;
+	private speed = 1;
+	private active?: { end: number; done: () => void };
+
+	setSpeed(speed: number) {
+		if (speed === this.speed) return;
+		const active = this.active;
+		// Scheduled sources must be timed again from the current source frame.
+		const frame = active ? this.pause() : this.cursor;
+		this.speed = speed;
+		if (active) {
+			if (frame >= active.end) active.done();
+			else void this.play(frame, active.end, active.done);
+		}
+	}
 	constructor(
 		readonly id: number,
 		readonly info: TrackInfo,
@@ -41,13 +55,15 @@ export class Playback {
 			if (now < chunk.when) break;
 			frame = Math.min(
 				chunk.end,
-				chunk.start + Math.floor((now - chunk.when) * this.info.rate),
+				chunk.start +
+					Math.floor((now - chunk.when) * this.info.rate * this.speed),
 			);
 		}
 		return frame;
 	}
 	pause() {
 		this.cursor = this.position;
+		this.active = undefined;
 		this.generation++;
 		for (const { source, release } of this.queue) {
 			release();
@@ -66,6 +82,7 @@ export class Playback {
 	async play(start: number, end: number, done: () => void) {
 		this.pause();
 		this.cursor = start;
+		this.active = { end, done };
 		const generation = this.generation;
 		const { channels, rate } = this.info;
 		try {
@@ -92,6 +109,7 @@ export class Playback {
 				}
 				const source = context.createBufferSource();
 				source.buffer = buffer;
+				source.playbackRate.value = this.speed;
 				source.connect(context.destination);
 				when = Math.max(when, context.currentTime + 0.01);
 				let release!: () => void;
@@ -115,10 +133,13 @@ export class Playback {
 					this.queue = this.queue.filter((q) => q !== chunk);
 					source.disconnect();
 					release();
-					if (chunk.end === end) done();
+					if (chunk.end === end) {
+						this.active = undefined;
+						done();
+					}
 				};
 				source.start(when);
-				when += count / rate;
+				when += count / (rate * this.speed);
 				if (this.queue.length >= 3) {
 					// Wait for the oldest chunk rather than draining the entire queue.
 					await this.queue[0].finished;

@@ -20,7 +20,7 @@ Choose a microphone. **Test Microphone** shows live levels for three seconds, th
 | A | Discard the current take and one confirmed block per press |
 | Space | Pause or resume |
 
-There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/Retake`. Open **Sessions** to review joins or export again.
+There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/Retake`. Open **Sessions** to review joins or export again. The speed slider adjusts RAW and Clean playback from 0.1× to 2× in 0.1× steps. It starts at 1×. Speed changes also affect pitch during playback and leave the WAV files unchanged.
 
 ## Tests
 

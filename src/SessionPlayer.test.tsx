@@ -14,6 +14,7 @@ import { SessionPlayer } from "./SessionPlayer";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const audio = vi.hoisted(() => ({
 	play: vi.fn(),
+	setSpeed: vi.fn(),
 	pause: vi.fn(() => 123),
 	dispose: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock("./playback", () => ({
 			public info: TrackInfo,
 		) {}
 		play = audio.play;
+		setSpeed = audio.setSpeed;
 		pause = audio.pause;
 		dispose = audio.dispose;
 	},
@@ -149,4 +151,27 @@ it("hides preview controls when the Clean render has no joins", async () => {
 	render(<SessionPlayer folder="Unedited" hasClean />);
 	await screen.findByText("No joins to review");
 	expect(screen.queryByText("Review All")).toBeNull();
+});
+
+it("defaults to normal speed and keeps the selected speed across tracks", async () => {
+	render(<SessionPlayer folder="Reading" hasClean />);
+	await screen.findByLabelText("Seek");
+	const slider = screen.getByRole("slider", {
+		name: "Playback speed",
+	}) as HTMLInputElement;
+	expect([slider.min, slider.max, slider.step, slider.value]).toEqual([
+		"0.1",
+		"2",
+		"0.1",
+		"1",
+	]);
+	expect(audio.setSpeed).toHaveBeenLastCalledWith(1);
+	click("Play audio");
+	fireEvent.change(slider, { target: { value: "1.5" } });
+	expect(screen.getByText("1.5×")).toBeTruthy();
+	expect(audio.setSpeed).toHaveBeenLastCalledWith(1.5);
+	audio.setSpeed.mockClear();
+	click("RAW");
+	await screen.findByLabelText("Seek");
+	expect(audio.setSpeed).toHaveBeenCalledWith(1.5);
 });

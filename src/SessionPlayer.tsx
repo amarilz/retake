@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Pause, Play } from "lucide-react";
+import { Gauge, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Playback, type TrackInfo } from "./playback";
 import { clock } from "./preview";
@@ -11,6 +11,7 @@ export function SessionPlayer({
 	folder: string;
 	hasClean: boolean;
 }) {
+	const [speed, setSpeed] = useState(1);
 	const [clean, setClean] = useState(hasClean);
 	return (
 		<section aria-label="Session player" className="player">
@@ -30,13 +31,45 @@ export function SessionPlayer({
 				>
 					Clean
 				</button>
+				<label
+					className="ml-auto flex gap-2 items-center"
+					title="Playback speed"
+				>
+					<Gauge size={16} className="shrink-0" aria-hidden="true" />
+					<input
+						type="range"
+						min="0.1"
+						max="2"
+						step="0.1"
+						aria-label="Playback speed"
+						aria-valuetext={`${speed}×`}
+						value={speed}
+						onChange={(e) => setSpeed(e.target.valueAsNumber)}
+					/>
+					<span className="w-10 shrink-0 text-right font-mono text-sm">
+						{speed}×
+					</span>
+				</label>
 			</div>
-			<Transport key={clean ? "clean" : "raw"} folder={folder} clean={clean} />
+			<Transport
+				speed={speed}
+				key={clean ? "clean" : "raw"}
+				folder={folder}
+				clean={clean}
+			/>
 		</section>
 	);
 }
 
-function Transport({ folder, clean }: { folder: string; clean: boolean }) {
+function Transport({
+	folder,
+	clean,
+	speed,
+}: {
+	folder: string;
+	clean: boolean;
+	speed: number;
+}) {
 	const [player, setPlayer] = useState<Playback>();
 	const [error, setError] = useState("");
 	const [playing, setPlaying] = useState(false);
@@ -64,6 +97,9 @@ function Transport({ folder, clean }: { folder: string; clean: boolean }) {
 			track?.dispose();
 		};
 	}, [folder, clean]);
+	useEffect(() => {
+		player?.setSpeed(speed);
+	}, [player, speed]);
 	useEffect(() => {
 		if (!player || !playing) return;
 		const timer = setInterval(() => setPosition(player.position), 60);
