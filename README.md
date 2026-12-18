@@ -62,3 +62,18 @@ To change the release version, edit only [VERSION](VERSION) using `major.minor.p
 npm run tauri -- build --bundles app
 open target/release/bundle/macos/Retake.app
 ```
+
+## Releases
+
+A push to `main` runs the [Release workflow](.github/workflows/release.yaml). You can also run it manually on `main` from GitHub Actions. For a new release, update [VERSION](VERSION), run `npm run sync-version` and commit the changes before merging.
+
+The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG and its SHA-256 checksum. The app uses an ad hoc signature and has no Apple notarization. macOS may block the downloaded app.
+
+To build and verify the same DMG locally on macOS after `npm ci`, run
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+bash scripts/build-dmg.sh
+```
+
+The DMG and checksum are in `target/universal-apple-darwin/release/bundle/dmg/`.
