@@ -76,8 +76,46 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  build-linux:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    # The oldest supported runner keeps the glibc baseline low for the AppImage.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt,clippy
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libssl-dev libxdo-dev libasound2-dev patchelf file
+      - name: Install dependencies and run checks
+        run: |
+          npm ci
+          npm run sync-version
+          npm run lint
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          npm run test:all
+      - name: Build and verify Linux packages
+        run: bash scripts/build-linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: target/release/linux/Retake_*_amd64.*
+          if-no-files-found: error
+          overwrite: true
+
   publish:
-    needs: [prepare, build]
+    needs: [prepare, build, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -88,13 +126,21 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: macos
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          image="Retake_${TAG#v}_universal.dmg"
-          sha256sum --check "$image.sha256"
-          gh release create "$TAG" "$image" "$image.sha256" \
+          version="${TAG#v}"
+          files=()
+          for asset in "Retake_${version}_universal.dmg" "Retake_${version}_amd64.deb" \
+            "Retake_${version}_amd64.AppImage"; do
+            sha256sum --check "$asset.sha256"
+            files+=("$asset" "$asset.sha256")
+          done
+          gh release create "$TAG" "${files[@]}" \
             --target "$GITHUB_SHA" --title "Retake $TAG" --notes-file release-notes.md

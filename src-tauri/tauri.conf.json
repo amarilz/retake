@@ -26,6 +26,8 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
+    "shortDescription": "Offline narration recorder",
+    "longDescription": "Record narration offline, discard retakes as you go and export a Clean WAV without them.",
     "icon": ["icons/icon.icns", "icons/icon.png"]
   }
 }

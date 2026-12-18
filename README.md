@@ -1,6 +1,6 @@
 # Retake
 
-Retake is an offline macOS recorder for narration. It saves the full recording as a RAW WAV and exports a Clean WAV without discarded takes.
+Retake is an offline narration recorder for macOS and Linux. It saves the full recording as a RAW WAV and exports a Clean WAV without discarded takes.
 
 ## Install on macOS
 
@@ -9,9 +9,26 @@ Retake is an offline macOS recorder for narration. It saves the full recording a
 
 Retake uses an ad hoc signature and has no Apple notarization. If macOS says Apple cannot verify Retake and you trust the download, go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Retake and confirm. If macOS reports malware or a damaged app, stop and [check Apple’s guidance](https://support.apple.com/en-us/102445).
 
+## Install on Linux
+
+Retake provides x86_64 Linux builds on [Retake releases](https://github.com/amarilz/retake/releases). They need WebKitGTK 4.1, which Ubuntu 22.04 and later provide.
+
+- **Ubuntu and Debian:** download `Retake_<version>_amd64.deb` and run `sudo apt install ./Retake_<version>_amd64.deb`. Open Retake from the application menu.
+- **Other distributions:** download `Retake_<version>_amd64.AppImage`, run `chmod +x Retake_<version>_amd64.AppImage`, then start the AppImage. AppImages need FUSE 2: if it does not start, install `libfuse2` (`libfuse2t64` on Ubuntu 24.04 and later).
+
+To verify a download, run `sha256sum --check` on the matching `.sha256` file from the same release.
+
 ## Run locally
 
-Install Xcode and its command line tools, stable Rust with Cargo, Node.js and npm. Run commands from the repository root.
+Install stable Rust with Cargo, Node.js and npm. Run commands from the repository root.
+
+- **macOS:** install Xcode and its command line tools.
+- **Ubuntu and Debian:** install the Tauri and ALSA development libraries.
+
+  ```sh
+  sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
+    libssl-dev libxdo-dev libasound2-dev patchelf file
+  ```
 
 ```sh
 npm ci
@@ -74,11 +91,21 @@ npm run tauri -- build --bundles app
 open target/release/bundle/macos/Retake.app
 ```
 
+## Build on Linux
+
+On Ubuntu or Debian x86_64, after `npm ci`, build and verify the Debian package and AppImage.
+
+```sh
+bash scripts/build-linux.sh
+```
+
+The packages and their checksums are in `target/release/linux/`.
+
 ## Releases
 
 A push to `main` runs the [Release workflow](.github/workflows/release.yaml). You can also run it manually on `main` from GitHub Actions. For a new release, update [VERSION](VERSION), run `npm run sync-version` and commit the changes before merging.
 
-The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG and its SHA-256 checksum.
+The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG, an x86_64 Debian package and AppImage built on Ubuntu 22.04, and a SHA-256 checksum for each.
 
 To build and verify the same DMG locally on macOS after `npm ci`, run
 
