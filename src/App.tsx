@@ -190,7 +190,6 @@ export function App() {
 										opening: "Connecting",
 										off: "Ready",
 										test: "Testing",
-										review: "Test ready",
 										playing: "Playing",
 										closing: "Closing",
 									}[mic.phase]

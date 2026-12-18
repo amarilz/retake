@@ -15,7 +15,7 @@ export type Reading = {
 	complete: boolean;
 	meter: { dbfs: number; clipping: boolean; waveform: [number, number][] };
 };
-type Phase = "off" | "opening" | "test" | "closing" | "review" | "playing";
+type Phase = "off" | "opening" | "test" | "closing" | "playing";
 
 export function useMicrophone(ready: boolean, preferred = "") {
 	const [devices, setDevices] = useState<Device[]>([]);
@@ -29,7 +29,6 @@ export function useMicrophone(ready: boolean, preferred = "") {
 	const [phase, setPhase] = useState<Phase>("off");
 	const [reading, setReading] = useState<Reading>();
 	const [error, setError] = useState("");
-	const clip = useRef<ArrayBuffer | null>(null);
 	const player = useRef<AudioContext | null>(null);
 	const generation = useRef(0);
 
@@ -48,7 +47,6 @@ export function useMicrophone(ready: boolean, preferred = "") {
 
 	const discard = useCallback(() => {
 		generation.current++;
-		clip.current = null;
 		const context = player.current;
 		player.current = null;
 		if (context) void context.close();
@@ -73,6 +71,11 @@ export function useMicrophone(ready: boolean, preferred = "") {
 		setError("");
 		setReading(undefined);
 		try {
+			// Resume during the click so WebKit permits playback after capture.
+			const context = new AudioContext();
+			player.current = context;
+			await context.resume();
+			if (n !== generation.current) return;
 			await invoke("start_monitor", { id });
 			if (n !== generation.current) {
 				await invoke("stop_monitor");
@@ -80,10 +83,11 @@ export function useMicrophone(ready: boolean, preferred = "") {
 			}
 			setPhase("test");
 		} catch (e) {
+			if (n !== generation.current) return;
 			setError(String(e));
-			setPhase("off");
+			discard();
 		}
-	}, [id]);
+	}, [id, discard]);
 
 	useEffect(() => {
 		if (phase !== "test") return;
@@ -97,8 +101,18 @@ export function useMicrophone(ready: boolean, preferred = "") {
 				if (result?.complete) {
 					const wav = await invoke<ArrayBuffer>("finish_test");
 					if (n !== generation.current) return;
-					clip.current = wav;
-					setPhase("review");
+					setPhase("playing");
+					const context = player.current;
+					if (!context) throw new Error("Audio output unavailable");
+					const buffer = await context.decodeAudioData(wav);
+					if (n !== generation.current) return;
+					const source = context.createBufferSource();
+					source.buffer = buffer;
+					source.connect(context.destination);
+					source.onended = () => {
+						if (n === generation.current) discard();
+					};
+					source.start();
 					return;
 				}
 				timeout = window.setTimeout(poll, 45);
@@ -110,38 +124,11 @@ export function useMicrophone(ready: boolean, preferred = "") {
 		}
 		void poll();
 		return () => clearTimeout(timeout);
-	}, [phase, stop]);
-
-	async function play() {
-		const data = clip.current;
-		if (!data) return;
-		const n = generation.current;
-		setPhase("playing");
-		try {
-			const context = new AudioContext();
-			player.current = context;
-			await context.resume();
-			const buffer = await context.decodeAudioData(data);
-			if (n !== generation.current) return;
-			const source = context.createBufferSource();
-			source.buffer = buffer;
-			source.connect(context.destination);
-			source.onended = () => {
-				if (n === generation.current) discard();
-			};
-			source.start();
-		} catch (e) {
-			if (n === generation.current) {
-				setError(`Playback failed: ${e}`);
-				discard();
-			}
-		}
-	}
+	}, [phase, stop, discard]);
 
 	useEffect(
 		() => () => {
 			generation.current++;
-			clip.current = null;
 			void player.current?.close();
 			if (ready) void invoke("stop_monitor")?.catch(() => {});
 		},
@@ -159,7 +146,6 @@ export function useMicrophone(ready: boolean, preferred = "") {
 		refresh,
 		start,
 		stop,
-		play,
 		discard,
 	};
 }

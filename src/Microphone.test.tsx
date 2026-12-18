@@ -23,6 +23,13 @@ const reading = {
 	meter: { dbfs: -12, clipping: true, waveform: [[-1, 0.2]] },
 };
 beforeEach(() => {
+	vi.stubGlobal(
+		"AudioContext",
+		class {
+			resume = vi.fn();
+			close = vi.fn();
+		},
+	);
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 	call
 		.mockReset()
@@ -82,7 +89,7 @@ it("releases the worker on input loss", async () => {
 	await screen.findByText("Disconnected");
 	expect(call).toHaveBeenCalledWith("stop_monitor");
 });
-it("plays a temporary clip once and closes the audio context", async () => {
+it("automatically plays a temporary clip once and closes the audio context", async () => {
 	await open();
 	const data = new ArrayBuffer(16);
 	const close = vi.fn();
@@ -103,9 +110,9 @@ it("plays a temporary clip once and closes the audio context", async () => {
 		.mockResolvedValueOnce(reading)
 		.mockResolvedValueOnce(data);
 	click("Test Microphone");
-	await screen.findByText("Play Test");
+	await screen.findByText("Stop Playback");
 	expect(call).toHaveBeenCalledWith("start_monitor", { id: "2" });
-	click("Play Test");
+	expect(screen.queryByText("Play Test")).toBeNull();
 	await waitFor(() => expect(start).toHaveBeenCalledOnce());
 	expect(decode).toHaveBeenCalledWith(data);
 	act(() => source.onended());
@@ -128,16 +135,33 @@ it("ignores stale readings after cancellation", async () => {
 	expect(screen.getByText("Test Microphone")).toBeTruthy();
 });
 
-it("discards a completed test without starting playback", async () => {
+it("stops automatic playback even if decoding is still pending", async () => {
 	await open();
+	let finish!: () => void;
+	const pending = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const close = vi.fn();
+	const create = vi.fn();
+	vi.stubGlobal(
+		"AudioContext",
+		class {
+			resume = vi.fn();
+			close = close;
+			decodeAudioData = () => pending;
+			createBufferSource = create;
+		},
+	);
 	call
 		.mockResolvedValueOnce(undefined)
 		.mockResolvedValueOnce(reading)
 		.mockResolvedValueOnce(new ArrayBuffer(16));
 	click("Test Microphone");
-	await screen.findByText("Discard");
-	click("Discard");
-	expect(screen.queryByText("Play Test")).toBeNull();
+	await screen.findByText("Stop Playback");
+	click("Stop Playback");
+	await act(async () => finish());
+	expect(create).not.toHaveBeenCalled();
+	expect(close).toHaveBeenCalledOnce();
 	expect(screen.getByText("Microphone off")).toBeTruthy();
 });
 it("keeps test controls disabled when no devices are available", async () => {

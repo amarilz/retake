@@ -55,16 +55,6 @@ export function Microphone({
 						</button>
 					</>
 				)}
-				{p === "review" && (
-					<>
-						<button type="button" onClick={m.play}>
-							Play Test
-						</button>
-						<button type="button" onClick={m.discard}>
-							Discard
-						</button>
-					</>
-				)}
 				{p === "playing" && (
 					<button type="button" onClick={m.discard}>
 						Stop Playback
