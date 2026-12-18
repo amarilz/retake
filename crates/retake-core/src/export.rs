@@ -106,6 +106,7 @@ impl Export {
             Ok(m) => {
                 if !m.is_file()
                     || same_file::is_same_file(path, &self.raw)?
+                    || self.interrupted_source(path)?
                     || same_file::is_same_file(path, self.raw.with_file_name("session.json"))?
                 {
                     return Err("Protected or invalid destination".into());
@@ -152,6 +153,18 @@ impl Export {
             path: dest,
             warning,
         })
+    }
+    fn interrupted_source(&self, target: &Path) -> Result<bool> {
+        let data: Value =
+            serde_json::from_slice(&fs::read(self.raw.with_file_name("session.json"))?)?;
+        let Some(name) = data["recovery"]["original"]["raw_file"].as_str() else {
+            return Ok(false);
+        };
+        if Path::new(name).file_name() != Some(name.as_ref()) {
+            return Err("Invalid recovery source".into());
+        }
+        let source = self.raw.with_file_name(name);
+        Ok(source.try_exists()? && same_file::is_same_file(target, source)?)
     }
     fn metadata(&self, dest: Option<&Path>, custom: Option<&Path>) -> Result<()> {
         let path = self.raw.with_file_name("session.json");

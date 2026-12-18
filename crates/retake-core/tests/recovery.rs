@@ -28,6 +28,14 @@ fn stale_lengths_recover_complete_stereo_frames_and_durable_retakes() {
     file.write_all(&[1; 15]).unwrap();
     let before = fs::read(&path).unwrap();
     let job = recover(root.path(), name, 7).unwrap();
+    let alias = root.path().join("backup.wav");
+    fs::hard_link(&path, &alias).unwrap();
+    for target in [&alias, &path] {
+        assert!(matches!(
+            job.save(Some(target), Conflict::Replace),
+            Outcome::Failed { .. }
+        ));
+    }
     assert_eq!(fs::read(&path).unwrap(), before);
     assert_eq!(hound::WavReader::open(&job.raw).unwrap().duration(), 14);
     let entry = &scan(root.path()).unwrap()[0];
