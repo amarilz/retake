@@ -552,7 +552,8 @@ mod tests {
         use Edit::*;
         let dir = tempfile::tempdir().unwrap();
         let raw = Raw::create(dir.path(), "delayed", 48000, 2).unwrap();
-        let capture = Capture::synthetic(48000, 2, &[0.5; 640], 640, false);
+        // Frames are long enough for the 2400-frame key margins at 48 kHz.
+        let capture = Capture::synthetic(48000, 2, &vec![0.5; 64000], 64000, false);
         let cursor = capture.cursor.clone();
         let (sender, receiver) = mpsc::channel();
         let (wait, wake) = crate::wake::pair();
@@ -564,26 +565,29 @@ mod tests {
         let session = Session::new(raw, capture, editor.clock.clone()).unwrap();
         // Hold the worker until all callbacks and commands have arrived.
         for (frame, action) in [
-            (100, Checkpoint),
-            (200, Checkpoint),
-            (230, Retake),
-            (260, Retake),
-            (280, Extended),
+            (10000, Checkpoint),
+            (20000, Checkpoint),
+            (23000, Retake),
+            (26000, Retake),
+            (28000, Extended),
         ] {
             cursor.store(frame, Ordering::Release);
             editor.submit(action).unwrap();
         }
-        cursor.store(320, Ordering::Release);
+        cursor.store(32000, Ordering::Release);
         let (tx, rx) = mpsc::channel();
         editor.sender.send(Request::Transport(Stop, tx)).unwrap();
         session.run(receiver, wait, || unreachable!()).unwrap();
         let stopped = rx.recv().unwrap();
-        assert_eq!(stopped.frames - stopped.discarded_frames, 140);
-        assert_eq!(stopped.takes.confirmed()[1].start, 280);
-        assert_eq!(stopped.takes.attempt_start(), 320);
+        assert_eq!(stopped.frames - stopped.discarded_frames, 14000);
+        assert_eq!(stopped.takes.confirmed()[1].start, 28000);
+        assert_eq!(stopped.takes.attempt_start(), 32000);
         let last = stopped.last_edit.unwrap();
-        assert_eq!((last.sequence, last.frame, last.discarded), (5, 280, 120));
-        assert_eq!(WavReader::open(&stopped.path).unwrap().duration(), 320);
+        assert_eq!(
+            (last.sequence, last.frame, last.discarded),
+            (5, 28000, 12000)
+        );
+        assert_eq!(WavReader::open(&stopped.path).unwrap().duration(), 32000);
         let Some(Outcome::Saved {
             path,
             warning: None,
@@ -592,16 +596,18 @@ mod tests {
             panic!("Expected automatic export")
         };
         let clean = WavReader::open(path).unwrap();
-        assert_eq!(clean.duration(), 140);
+        // Both kept runs lose a 50 ms key margin at the join.
+        assert_eq!(clean.duration(), 14000 - 2 * 2400);
         assert_eq!(clean.spec().channels, 2);
         let data: serde_json::Value = serde_json::from_slice(
             &std::fs::read(stopped.path.with_file_name("session.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(data["clean"]["render"]["fade_ms"], 10);
+        assert_eq!(data["clean"]["render"]["margin_ms"], 50);
         assert_eq!(
             data["clean"]["render"]["joins"],
-            serde_json::json!([{"frame":100,"pause":false,"retake":true}])
+            serde_json::json!([{"frame":7600,"pause":false,"retake":true}])
         );
     }
 
@@ -888,7 +894,9 @@ mod tests {
         let raw = WavReader::open(&status.path).unwrap();
         let clean = WavReader::open(path).unwrap();
         assert_eq!(raw.duration(), 345600000);
-        assert_eq!(clean.duration(), 339840000);
+        // 120 kept runs have 239 key press edges, each trimmed by 2400 frames.
+        let frames: u64 = 339840000 - 239 * 2400;
+        assert_eq!(u64::from(clean.duration()), frames);
         assert_eq!(status.takes.retakes(), 120);
         let folder = status
             .path
@@ -900,7 +908,7 @@ mod tests {
             .unwrap();
         let mut track = crate::playback::Track::open(root.path(), folder, true).unwrap();
         assert_eq!(track.info.joins.len(), 119);
-        assert_eq!(track.read(339839999, 339840000).unwrap().len(), 4);
+        assert_eq!(track.read(frames - 1, frames).unwrap().len(), 4);
         eprintln!(
             "RAW {} Clean {} frames, worker p99 {:?}, max {:?}",
             raw.duration(),

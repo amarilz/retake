@@ -4,7 +4,11 @@ use hound::{WavReader, WavWriter};
 use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
-#[derive(Debug, serde::Deserialize, Serialize, PartialEq, Eq)]
+/// Audio dropped next to every cut or pause made with a key, so key clicks
+/// stay out of Clean.
+pub(crate) const KEY_MARGIN_MS: u16 = 50;
+
+#[derive(Debug, Clone, serde::Deserialize, Serialize, PartialEq, Eq)]
 pub struct Join {
     pub frame: u64,
     pub retake: bool,
@@ -16,6 +20,7 @@ pub struct Plan {
     pub frames: u64,
     pub joins: Vec<Join>,
     pub fade_ms: u16,
+    pub margin_ms: u16,
     #[serde(skip)]
     runs: Vec<Span>,
     #[serde(skip)]
@@ -23,14 +28,24 @@ pub struct Plan {
 }
 
 impl Plan {
-    pub fn new(total: u64, takes: &Takes, pauses: &[u64], fade_ms: u16) -> Self {
+    pub fn new(
+        total: u64,
+        takes: &Takes,
+        pauses: &[u64],
+        fade_ms: u16,
+        margin_ms: u16,
+        rate: u32,
+    ) -> Self {
+        let margin = u64::from(rate) * u64::from(margin_ms) / 1000;
         let mut plan = Self {
             frames: 0,
             joins: vec![],
             runs: vec![],
             total,
             fade_ms,
+            margin_ms,
         };
+        let mut kept = vec![];
         let mut start = 0;
         for cut in takes.rejected().iter().chain([&Span {
             start: total,
@@ -39,28 +54,53 @@ impl Plan {
             let end = cut.start;
             let first = pauses.partition_point(|&p| p <= start);
             for &p in pauses[first..].iter().take_while(|&&p| p < end) {
-                plan.push(start, p, pauses);
+                kept.push(Span { start, end: p });
                 start = p;
             }
-            plan.push(start, end, pauses);
+            kept.push(Span { start, end });
             start = cut.end;
+        }
+        // Every run edge except the recording bounds comes from a key press.
+        let mut prev: Option<Span> = None;
+        for run in kept.into_iter().filter(|run| run.start < run.end) {
+            let trimmed = Span {
+                start: if run.start > 0 { run.start + margin } else { 0 },
+                end: if run.end < total {
+                    run.end.saturating_sub(margin)
+                } else {
+                    total
+                },
+            };
+            if trimmed.start >= trimmed.end {
+                continue;
+            }
+            if let Some(prev) = prev {
+                plan.joins.push(Join {
+                    frame: plan.frames,
+                    retake: takes
+                        .rejected()
+                        .iter()
+                        .any(|cut| cut.start < run.start && cut.end > prev.end),
+                    pause: pauses.binary_search(&prev.end).is_ok()
+                        || pauses.binary_search(&run.start).is_ok(),
+                });
+            }
+            plan.frames += trimmed.end - trimmed.start;
+            plan.runs.push(trimmed);
+            prev = Some(run);
         }
         plan
     }
-    fn push(&mut self, start: u64, end: u64, pauses: &[u64]) {
-        if start >= end {
-            return;
-        }
-        if let Some(prev) = self.runs.last() {
-            self.joins.push(Join {
-                frame: self.frames,
-                retake: prev.end != start,
-                pause: pauses.binary_search(&prev.end).is_ok()
-                    || pauses.binary_search(&start).is_ok(),
-            });
-        }
-        self.frames += end - start;
-        self.runs.push(Span { start, end });
+
+    /// RAW frames removed at each join, in join order.
+    pub fn gaps(&self) -> Vec<Span> {
+        self.runs
+            .windows(2)
+            .map(|pair| Span {
+                start: pair[0].end,
+                end: pair[1].start,
+            })
+            .collect()
     }
 
     pub fn render<R: Read + Seek, W: Write + Seek>(
@@ -169,6 +209,16 @@ mod tests {
         edits: &[(crate::takes::Edit, u64)],
         pauses: &[u64],
     ) -> (Vec<i32>, Plan) {
+        run_with_margin(samples, channels, edits, pauses, 0)
+    }
+    // At 1000 Hz one millisecond is one frame.
+    fn run_with_margin(
+        samples: &[i32],
+        channels: u16,
+        edits: &[(crate::takes::Edit, u64)],
+        pauses: &[u64],
+        margin_ms: u16,
+    ) -> (Vec<i32>, Plan) {
         let mut takes = Takes::default();
         for &(edit, frame) in edits {
             takes.apply(edit, frame);
@@ -178,6 +228,8 @@ mod tests {
             &takes,
             pauses,
             5,
+            margin_ms,
+            1000,
         );
         let spec = hound::WavSpec {
             channels,
@@ -242,5 +294,52 @@ mod tests {
             &[],
         );
         assert_eq!(out, [90, 1, 60, 30, 0, 0, 80]);
+    }
+    #[test]
+    fn margins_trim_key_press_edges_but_not_the_recording_bounds() {
+        let audio: Vec<i32> = (1..=40).collect();
+        // Checkpoint at 10, retake at 20 discards 10..20; stop at 40.
+        let (out, p) = run_with_margin(&audio, 1, &[(Checkpoint, 10), (Retake, 20)], &[], 3);
+        assert_eq!(p.margin_ms, 3);
+        assert_eq!(p.frames, 7 + 17);
+        // The 5-frame join fade covers out[2..12].
+        assert_eq!(&out[..2], &audio[..2]);
+        assert_eq!(&out[12..], &audio[28..]);
+        assert_eq!(
+            p.joins,
+            [Join {
+                frame: 7,
+                retake: true,
+                pause: false
+            }]
+        );
+        assert_eq!(p.gaps(), [Span { start: 7, end: 23 }]);
+    }
+    #[test]
+    fn margins_trim_both_sides_of_a_pause_and_leading_or_trailing_cuts() {
+        let (_, p) = run_with_margin(&[100; 40], 1, &[], &[20], 2);
+        assert_eq!(p.gaps(), [Span { start: 18, end: 22 }]);
+        assert!(p.joins[0].pause && !p.joins[0].retake);
+        // A retake before any checkpoint and a retake right before Stop leave
+        // one run whose two key press edges are both trimmed.
+        let (out, p) = run_with_margin(
+            &[100; 35],
+            1,
+            &[(Retake, 5), (Checkpoint, 30), (Retake, 35)],
+            &[],
+            2,
+        );
+        assert!(p.joins.is_empty());
+        assert_eq!(out, [100; 21]);
+    }
+    #[test]
+    fn runs_shorter_than_both_margins_disappear_and_merge_their_joins() {
+        let audio = [100; 60];
+        // Pauses at 20 and 24 leave a 4-frame run that two 3-frame margins remove.
+        let (_, p) = run_with_margin(&audio, 1, &[], &[20, 24], 3);
+        assert_eq!(p.gaps(), [Span { start: 17, end: 27 }]);
+        assert_eq!(p.joins.len(), 1);
+        assert!(p.joins[0].pause && !p.joins[0].retake);
+        assert_eq!(p.frames, 60 - 10);
     }
 }

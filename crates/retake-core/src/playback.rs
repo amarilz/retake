@@ -1,7 +1,7 @@
 //! Read-only playback in source frames. Never use RAW offsets to review Clean.
 mod review;
 use crate::{
-    library::{child, folder, load, validate_audio},
+    library::{child, folder, load, saved_plan, validate_audio},
     raw::Phase,
     render::Join,
 };
@@ -75,17 +75,22 @@ impl Track {
         if m.phase != Phase::Stopped {
             return Err("Session is not finalized".into());
         }
-        let (path, frames, mut joins) = if clean {
+        let (path, frames, mut joins, gaps) = if clean {
             let render = &data["clean"]["render"];
-            let frames = m.total_frames - m.takes.discarded();
+            let plan = saved_plan(&data, &m)?;
+            let frames = plan.frames;
             if render["frames"].as_u64() != Some(frames) || frames == 0 {
                 return Err("No matching Clean render".into());
             }
             let file = data["clean"]["file"].as_str().ok_or("Missing Clean WAV")?;
             let path = child(&dir, file, false)?;
             validate_audio(&path, &m, frames)?;
-            let joins = serde_json::from_value(render["joins"].clone())
+            let joins: Vec<Join> = serde_json::from_value(render["joins"].clone())
                 .map_err(|_| "Invalid Clean join map")?;
+            if joins != plan.joins {
+                return Err("No matching Clean render".into());
+            }
+            let gaps = plan.gaps();
             (
                 path,
                 frames,
@@ -94,9 +99,15 @@ impl Track {
                     frames,
                     u64::from(m.sample_rate) * PREVIEW_RADIUS_SECONDS,
                 )?,
+                plan.joins.into_iter().map(|j| j.frame).zip(gaps).collect(),
             )
         } else {
-            (child(&dir, &m.raw_file, false)?, m.total_frames, vec![])
+            (
+                child(&dir, &m.raw_file, false)?,
+                m.total_frames,
+                vec![],
+                vec![],
+            )
         };
         if frames == 0 {
             return Err("No recorded audio".into());
@@ -104,7 +115,7 @@ impl Track {
         let sources = if joins.is_empty() {
             None
         } else {
-            review::attach_cuts(&mut joins, m.takes.rejected());
+            review::attach_gaps(&mut joins, &gaps);
             Some(Arc::new(Mutex::new(review::Sources::open(
                 &path,
                 &child(&dir, &m.raw_file, false)?,

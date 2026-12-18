@@ -161,9 +161,9 @@ fn reexport_preserves_a_legacy_session_with_disabled_fades() {
     };
     let root = tempfile::tempdir().unwrap();
     let mut raw = Raw::create(root.path(), "Legacy", 48000, 1).unwrap();
-    raw.append(&[0.4; 1200]).unwrap();
-    raw.edit(Edit::Checkpoint, 500).unwrap();
-    raw.edit(Edit::Retake, 700).unwrap();
+    raw.append(&vec![0.4; 120000]).unwrap();
+    raw.edit(Edit::Checkpoint, 50000).unwrap();
+    raw.edit(Edit::Retake, 70000).unwrap();
     let path = raw.path().with_file_name("session.json");
     raw.finish().unwrap();
     let mut data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -183,7 +183,9 @@ fn reexport_preserves_a_legacy_session_with_disabled_fades() {
         Outcome::Saved { .. }
     ));
     let mut wav = hound::WavReader::open(dest).unwrap();
-    assert_eq!(wav.duration(), 1000);
+    // A new export applies the current 50 ms key margin on both sides of the
+    // join, but keeps the saved fade of zero.
+    assert_eq!(wav.duration(), 100000 - 2 * 2400);
     assert!(wav.samples::<i32>().all(|sample| sample.unwrap() > 0));
 }
 

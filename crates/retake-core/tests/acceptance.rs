@@ -38,7 +38,7 @@ fn scripted_reading_reopens_reviews_and_exports_identical_audio() {
     let entry = library::scan(root.path()).unwrap().remove(0);
     assert_eq!(
         (entry.raw_ms, entry.clean_ms, entry.retakes),
-        (8000, 4000, 3)
+        (8000, 3700, 3)
     );
     let raw_bytes = fs::read(&job.raw).unwrap();
     let samples = hound::WavReader::open(&job.clean)
@@ -46,9 +46,13 @@ fn scripted_reading_reopens_reviews_and_exports_identical_audio() {
         .into_samples::<i32>()
         .map(Result::unwrap)
         .collect::<Vec<_>>();
+    // Each key press edge loses a 50 ms margin (2400 frames); the recording
+    // start and end keep theirs.
+    let bounds = [0, 45600, 88800, 132000, 177600];
+    assert_eq!(samples.len(), 177600);
     for (i, &sample) in [1048576, 2097152, 3145728, 4194304].iter().enumerate() {
         assert!(
-            samples[i * 48000 + 480..(i + 1) * 48000 - 480]
+            samples[bounds[i] + 480..bounds[i + 1] - 480]
                 .iter()
                 .all(|v| *v == sample)
         );
