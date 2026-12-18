@@ -19,9 +19,10 @@ fn stale_lengths_recover_complete_stereo_frames_and_durable_retakes() {
         .unwrap()
         .to_str()
         .unwrap();
-    raw.append(&[0.5; 24]).unwrap();
-    raw.edit(Edit::Checkpoint, 3).unwrap();
-    raw.edit(Edit::Retake, 8).unwrap();
+    // Runs are longer than the 2400-frame key margins at 48 kHz.
+    raw.append(&vec![0.5; 2 * 12000]).unwrap();
+    raw.edit(Edit::Checkpoint, 3000).unwrap();
+    raw.edit(Edit::Retake, 8000).unwrap();
     assert!(recover(root.path(), name).is_err());
     drop(raw);
     let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
@@ -37,7 +38,7 @@ fn stale_lengths_recover_complete_stereo_frames_and_durable_retakes() {
         ));
     }
     assert_eq!(fs::read(&path).unwrap(), before);
-    assert_eq!(hound::WavReader::open(&job.raw).unwrap().duration(), 14);
+    assert_eq!(hound::WavReader::open(&job.raw).unwrap().duration(), 12002);
     let entry = &scan(root.path()).unwrap()[0];
     assert!(entry.recovered && entry.can_export && entry.issue.is_some());
     assert_eq!(entry.retakes, 1);
@@ -46,15 +47,19 @@ fn stale_lengths_recover_complete_stereo_frames_and_durable_retakes() {
         job.save(None, Conflict::Ask),
         Outcome::Saved { .. }
     ));
-    assert_eq!(hound::WavReader::open(job.clean).unwrap().duration(), 9);
+    // 0..3000 and 8000..12002, each trimmed by 2400 frames at its key press edge.
+    assert_eq!(
+        hound::WavReader::open(job.clean).unwrap().duration(),
+        600 + 1602
+    );
 }
 #[test]
 fn truncated_payload_clips_decisions_and_invalid_json_never_triggers_a_guess() {
     let root = tempfile::tempdir().unwrap();
     let mut raw = Raw::create(root.path(), "Short", 48000, 1).unwrap();
-    raw.append(&[0.1; 100]).unwrap();
-    raw.edit(Edit::Checkpoint, 10).unwrap();
-    raw.edit(Edit::Retake, 99).unwrap();
+    raw.append(&vec![0.1; 100000]).unwrap();
+    raw.edit(Edit::Checkpoint, 10000).unwrap();
+    raw.edit(Edit::Retake, 99000).unwrap();
     let path = raw.path();
     drop(raw);
     let name = path
@@ -75,7 +80,7 @@ fn truncated_payload_clips_decisions_and_invalid_json_never_triggers_a_guess() {
         .write(true)
         .open(&path)
         .unwrap()
-        .set_len(len - 150)
+        .set_len(len - 3 * 50000)
         .unwrap();
     let job = recover(root.path(), name).unwrap();
     assert!(
@@ -89,7 +94,8 @@ fn truncated_payload_clips_decisions_and_invalid_json_never_triggers_a_guess() {
         job.save(None, Conflict::Ask),
         Outcome::Saved { .. }
     ));
-    assert_eq!(hound::WavReader::open(job.clean).unwrap().duration(), 10);
+    // Only 0..10000 survives, minus the key margin before the checkpoint.
+    assert_eq!(hound::WavReader::open(job.clean).unwrap().duration(), 7600);
 }
 
 #[test]
@@ -121,8 +127,9 @@ fn abrupt_worker_exit_preserves_the_last_flushed_decision() {
         job.save(None, Conflict::Ask),
         Outcome::Saved { .. }
     ));
+    // The run after the retake loses the 2400-frame key margin.
     assert_eq!(
         hound::WavReader::open(job.clean).unwrap().duration(),
-        frames - 40
+        frames - 40 - 2400
     );
 }

@@ -54,24 +54,29 @@ fn stereo_reads_are_bounded_seekable_and_review_only_the_saved_clean_map() {
         );
     }
     let mut clean = Track::open(root.path(), folder, true).unwrap();
-    assert_eq!(clean.info.frames, 36000);
+    // 50 ms key margins at 8 kHz remove 400 frames at each key press edge:
+    // kept runs are 0..600, 4400..8600 and 9400..39000.
+    assert_eq!(clean.info.frames, 34400);
     let map = &clean.info.joins;
     assert_eq!(map.len(), 2);
     assert!(map[0].retake && !map[0].pause);
-    assert_eq!((map[0].frame, map[0].start, map[0].end), (1000, 0, 25000));
+    assert_eq!((map[0].frame, map[0].start, map[0].end), (600, 0, 24600));
     assert!(map[1].pause && !map[1].retake);
-    assert_eq!(map[1].frame, 6000);
-    assert_eq!(map[0].removed, 3000);
+    assert_eq!(map[1].frame, 4800);
+    assert_eq!(map[0].removed, 3800);
     assert_eq!(map[1].removed, 0);
     assert!(source.review(0).is_err());
     assert!(clean.review(2).is_err());
     let waves = clean.review(0).unwrap().waveforms().unwrap();
     assert_eq!(waves.before.len(), 120);
-    assert!(waves.cut.iter().all(|v| (*v - 0.75).abs() < 0.001));
+    // The removed RAW holds the discarded take and both margins of kept audio.
+    let near = |v: f32, level: f32| (v - level).abs() < 0.001;
+    assert!(waves.cut.iter().all(|&v| near(v, 0.75) || near(v, 0.5)));
+    assert!(near(waves.cut[0], 0.5) && near(waves.cut[60], 0.75) && near(waves.cut[119], 0.5));
     assert_eq!(waves.cut.len(), 120);
     assert!(waves.before.iter().chain(&waves.after).all(|v| *v <= 0.501));
     assert!(clean.review(1).unwrap().waveforms().unwrap().cut.is_empty());
-    assert_eq!(clean.read(999, 1001).unwrap(), vec![0; 16]);
+    assert_eq!(clean.read(599, 601).unwrap(), vec![0; 16]);
     assert_eq!(files(), before);
 }
 #[test]

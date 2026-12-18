@@ -112,6 +112,30 @@ fn validate(m: &Metadata) -> Result<(), String> {
     Ok(())
 }
 
+/// Rebuild the plan of the saved Clean render. Renders saved before key
+/// margins existed have no `margin_ms` and keep every frame up to each cut.
+pub(crate) fn saved_plan(data: &Value, m: &Metadata) -> Result<crate::render::Plan, String> {
+    let render = &data["clean"]["render"];
+    let fade = render["fade_ms"]
+        .as_u64()
+        .unwrap_or(u64::from(crate::export::JOIN_FADE_MS));
+    let margin = render["margin_ms"].as_u64().unwrap_or(0);
+    if fade > 100 {
+        return Err("Invalid fade duration".into());
+    }
+    if margin > 1000 {
+        return Err("Invalid key margin".into());
+    }
+    Ok(crate::render::Plan::new(
+        m.total_frames,
+        &m.takes,
+        &m.pause_boundaries,
+        fade as u16,
+        margin as u16,
+        m.sample_rate,
+    ))
+}
+
 pub(crate) fn load(dir: &Path) -> Result<(Value, Metadata), String> {
     let path = child(dir, "session.json", false)?;
     let data: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
@@ -142,7 +166,7 @@ pub(crate) fn load(dir: &Path) -> Result<(Value, Metadata), String> {
 fn inspect(root: &Path, name: &str) -> Result<Entry, String> {
     let dir = folder(root, name)?;
     let (data, m) = load(&dir)?;
-    let kept = m.total_frames - m.takes.discarded();
+    let kept = saved_plan(&data, &m)?.frames;
     let mut issue = data["recovery"]["warning"].as_str().map(str::to_owned);
     let status = if m.phase != Phase::Stopped {
         "Interrupted"
@@ -273,4 +297,33 @@ pub fn trash_session(
     raw.try_lock()
         .map_err(|_| "Session is in use. Stop recording before deleting it.")?;
     move_to_trash(&dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{raw::Raw, takes::Edit};
+    use serde_json::json;
+
+    #[test]
+    fn saved_plans_keep_renders_from_before_key_margins_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut raw = Raw::create(dir.path(), "Plan", 48000, 1).unwrap();
+        raw.append(&vec![0.2; 96000]).unwrap();
+        raw.edit(Edit::Checkpoint, 48000).unwrap();
+        raw.edit(Edit::Retake, 60000).unwrap();
+        let m = raw.metadata();
+        let legacy = saved_plan(&json!({"clean": {"render": {"fade_ms": 10}}}), m).unwrap();
+        assert_eq!((legacy.margin_ms, legacy.frames), (0, 96000 - 12000));
+        let current = saved_plan(
+            &json!({"clean": {"render": {"fade_ms": 10, "margin_ms": 50}}}),
+            m,
+        )
+        .unwrap();
+        assert_eq!(current.frames, 96000 - 12000 - 2 * 2400);
+        assert_eq!(saved_plan(&json!({}), m).unwrap().fade_ms, 10);
+        for render in [json!({"fade_ms": 101}), json!({"margin_ms": 1001})] {
+            assert!(saved_plan(&json!({ "clean": { "render": render } }), m).is_err());
+        }
+    }
 }

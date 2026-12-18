@@ -25,19 +25,15 @@ impl Sources {
     }
 }
 
-// Removing a RAW interval collapses it onto one Clean frame. Include
-// leading cuts in the offset even though they have no audible join.
-pub(super) fn attach_cuts(joins: &mut [Preview], cuts: &[Span]) {
-    let mut skipped = 0;
-    for cut in cuts {
-        let frame = cut.start - skipped;
-        let length = cut.end - cut.start;
-        skipped += length;
+// Each join collapses one RAW interval, key margins included, onto its
+// Clean frame. Only retake joins show the removed audio.
+pub(super) fn attach_gaps(joins: &mut [Preview], gaps: &[(u64, Span)]) {
+    for &(frame, gap) in gaps {
         if let Ok(index) = joins.binary_search_by_key(&frame, |j| j.frame) {
             let join = &mut joins[index];
             if join.retake {
-                join.removed += length;
-                join.cut_start.get_or_insert(cut.start);
+                join.removed += gap.end - gap.start;
+                join.cut_start.get_or_insert(gap.start);
             }
         }
     }
@@ -101,36 +97,46 @@ fn peaks(reader: &mut Reader, start: u64, end: u64) -> Result<Vec<f32>, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::Join;
+    use crate::{
+        render::Plan,
+        takes::{Edit::*, Takes},
+    };
+    fn reviewed(margin_ms: u16) -> Vec<Preview> {
+        let mut takes = Takes::default();
+        for (edit, at) in [
+            (Retake, 5),
+            (Checkpoint, 15),
+            (Retake, 20),
+            (Checkpoint, 30),
+            (Retake, 42),
+        ] {
+            takes.apply(edit, at);
+        }
+        // 1000 Hz, so one millisecond is one frame. Pause at the checkpoint 15.
+        let plan = Plan::new(52, &takes, &[15], 10, margin_ms, 1000);
+        let mut joins = super::super::previews(plan.joins.clone(), plan.frames, 3).unwrap();
+        let gaps: Vec<_> = plan
+            .joins
+            .iter()
+            .map(|j| j.frame)
+            .zip(plan.gaps())
+            .collect();
+        attach_gaps(&mut joins, &gaps);
+        joins
+    }
     #[test]
     fn aligns_raw_cuts_with_clean_positions_after_leading_and_adjacent_discards() {
-        let mut joins = super::super::previews(
-            vec![
-                Join {
-                    frame: 10,
-                    retake: true,
-                    pause: true,
-                },
-                Join {
-                    frame: 20,
-                    retake: true,
-                    pause: false,
-                },
-            ],
-            30,
-            3,
-        )
-        .unwrap();
-        attach_cuts(
-            &mut joins,
-            &[
-                Span { start: 0, end: 5 },
-                Span { start: 15, end: 18 },
-                Span { start: 18, end: 20 },
-                Span { start: 30, end: 42 },
-            ],
-        );
+        let joins = reviewed(0);
+        assert_eq!(joins.iter().map(|j| j.frame).collect::<Vec<_>>(), [10, 20]);
+        assert!(joins[0].pause && joins[0].retake);
         assert_eq!((joins[0].cut_start, joins[0].removed), (Some(15), 5));
         assert_eq!((joins[1].cut_start, joins[1].removed), (Some(30), 12));
+    }
+    #[test]
+    fn removed_audio_includes_the_key_margins() {
+        let joins = reviewed(2);
+        assert_eq!(joins.iter().map(|j| j.frame).collect::<Vec<_>>(), [6, 12]);
+        assert_eq!((joins[0].cut_start, joins[0].removed), (Some(13), 9));
+        assert_eq!((joins[1].cut_start, joins[1].removed), (Some(28), 16));
     }
 }

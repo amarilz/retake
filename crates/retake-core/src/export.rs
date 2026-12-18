@@ -58,7 +58,14 @@ impl Export {
         Self {
             raw,
             clean,
-            plan: Plan::new(m.total_frames, &m.takes, &m.pause_boundaries, fade_ms),
+            plan: Plan::new(
+                m.total_frames,
+                &m.takes,
+                &m.pause_boundaries,
+                fade_ms,
+                crate::render::KEY_MARGIN_MS,
+                m.sample_rate,
+            ),
             rate: m.sample_rate,
             channels: m.channels,
         }
