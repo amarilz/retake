@@ -42,8 +42,14 @@ pub struct Export {
 }
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+pub(crate) const JOIN_FADE_MS: u16 = 10;
+
 impl Export {
-    pub fn new(raw: PathBuf, m: &Metadata, fade_ms: u16) -> Self {
+    pub fn new(raw: PathBuf, m: &Metadata) -> Self {
+        Self::with_saved_fade(raw, m, JOIN_FADE_MS)
+    }
+
+    pub(crate) fn with_saved_fade(raw: PathBuf, m: &Metadata, fade_ms: u16) -> Self {
         let stem = raw.file_stem().unwrap().to_string_lossy();
         let clean = raw.with_file_name(format!(
             "{}-clean.wav",
@@ -204,7 +210,7 @@ mod tests {
         if empty {
             raw.edit(Edit::Retake, 500).unwrap();
         }
-        let job = Export::new(raw.path(), raw.metadata(), 5);
+        let job = Export::new(raw.path(), raw.metadata());
         raw.finish().unwrap();
         (root, job)
     }

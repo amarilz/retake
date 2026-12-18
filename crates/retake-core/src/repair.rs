@@ -14,8 +14,8 @@ use tempfile::NamedTempFile;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub fn recover(root: &Path, name: &str, fade_ms: u16) -> std::result::Result<Export, String> {
-    repair(root, name, fade_ms).map_err(|e| format!("Cannot recover session: {e}"))
+pub fn recover(root: &Path, name: &str) -> std::result::Result<Export, String> {
+    repair(root, name).map_err(|e| format!("Cannot recover session: {e}"))
 }
 
 // Only accept the recorder's PCM layout. A crash can leave either length
@@ -42,7 +42,7 @@ fn header(m: &Metadata) -> Result<Vec<u8>> {
     Ok(bytes.into_inner())
 }
 
-fn repair(root: &Path, name: &str, fade_ms: u16) -> Result<Export> {
+fn repair(root: &Path, name: &str) -> Result<Export> {
     let dir = folder(root, name)?;
     let (_, original) = load(&dir)?;
     if original.phase == Phase::Stopped {
@@ -112,5 +112,5 @@ fn repair(root: &Path, name: &str, fade_ms: u16) -> Result<Export> {
     metadata.as_file().sync_all()?;
     output.persist_noclobber(&path)?;
     metadata.persist(dir.join("session.json"))?;
-    Ok(Export::new(path, &m, fade_ms))
+    Ok(Export::new(path, &m))
 }

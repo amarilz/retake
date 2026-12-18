@@ -22,12 +22,12 @@ fn stale_lengths_recover_complete_stereo_frames_and_durable_retakes() {
     raw.append(&[0.5; 24]).unwrap();
     raw.edit(Edit::Checkpoint, 3).unwrap();
     raw.edit(Edit::Retake, 8).unwrap();
-    assert!(recover(root.path(), name, 7).is_err());
+    assert!(recover(root.path(), name).is_err());
     drop(raw);
     let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
     file.write_all(&[1; 15]).unwrap();
     let before = fs::read(&path).unwrap();
-    let job = recover(root.path(), name, 7).unwrap();
+    let job = recover(root.path(), name).unwrap();
     let alias = root.path().join("backup.wav");
     fs::hard_link(&path, &alias).unwrap();
     for target in [&alias, &path] {
@@ -41,7 +41,7 @@ fn stale_lengths_recover_complete_stereo_frames_and_durable_retakes() {
     let entry = &scan(root.path()).unwrap()[0];
     assert!(entry.recovered && entry.can_export && entry.issue.is_some());
     assert_eq!(entry.retakes, 1);
-    assert!(recover(root.path(), name, 7).is_err());
+    assert!(recover(root.path(), name).is_err());
     assert!(matches!(
         job.save(None, Conflict::Ask),
         Outcome::Saved { .. }
@@ -67,7 +67,7 @@ fn truncated_payload_clips_decisions_and_invalid_json_never_triggers_a_guess() {
     let metadata = path.with_file_name("session.json");
     let original = fs::read(&metadata).unwrap();
     fs::write(&metadata, &original[..20]).unwrap();
-    assert!(recover(root.path(), name, 7).is_err());
+    assert!(recover(root.path(), name).is_err());
     assert_eq!(scan(root.path()).unwrap()[0].status, "Damaged");
     fs::write(&metadata, original).unwrap();
     let len = fs::metadata(&path).unwrap().len();
@@ -77,7 +77,7 @@ fn truncated_payload_clips_decisions_and_invalid_json_never_triggers_a_guess() {
         .unwrap()
         .set_len(len - 150)
         .unwrap();
-    let job = recover(root.path(), name, 7).unwrap();
+    let job = recover(root.path(), name).unwrap();
     assert!(
         scan(root.path()).unwrap()[0]
             .issue
@@ -114,7 +114,7 @@ fn abrupt_worker_exit_preserves_the_last_flushed_decision() {
     assert_eq!(status.code(), Some(19));
     let interrupted = &scan(root.path()).unwrap()[0];
     assert_eq!(interrupted.status, "Interrupted");
-    let job = recover(root.path(), &interrupted.folder, 7).unwrap();
+    let job = recover(root.path(), &interrupted.folder).unwrap();
     let frames = hound::WavReader::open(&job.raw).unwrap().duration();
     assert!(frames > 100);
     assert!(matches!(

@@ -237,13 +237,15 @@ pub fn manual_export(root: &Path, name: &str) -> Result<(crate::export::Export, 
     if m.phase != Phase::Stopped || m.total_frames == m.takes.discarded() {
         return Err("No finalized clean audio".into());
     }
-    let fade = data["clean"]["render"]["fade_ms"].as_u64().unwrap_or(7);
+    let fade = data["clean"]["render"]["fade_ms"]
+        .as_u64()
+        .unwrap_or(u64::from(crate::export::JOIN_FADE_MS));
     if fade > 100 {
         return Err("Invalid fade duration".into());
     }
     let suggested = dir.join(format!("{}-clean.wav", crate::raw::slug(&m.title)));
     Ok((
-        crate::export::Export::new(dir.join(&m.raw_file), &m, fade as u16),
+        crate::export::Export::with_saved_fade(dir.join(&m.raw_file), &m, fade as u16),
         suggested,
     ))
 }

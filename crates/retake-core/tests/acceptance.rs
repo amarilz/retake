@@ -29,7 +29,7 @@ fn scripted_reading_reopens_reviews_and_exports_identical_audio() {
     raw.append(&vec![-0.75; 48000]).unwrap();
     raw.edit(Edit::Extended, 336000).unwrap();
     raw.append(&vec![0.5; 48000]).unwrap();
-    let job = Export::new(raw.path(), raw.metadata(), 7);
+    let job = Export::new(raw.path(), raw.metadata());
     raw.finish().unwrap();
     assert!(matches!(
         job.save(None, Conflict::Ask),
@@ -48,7 +48,7 @@ fn scripted_reading_reopens_reviews_and_exports_identical_audio() {
         .collect::<Vec<_>>();
     for (i, &sample) in [1048576, 2097152, 3145728, 4194304].iter().enumerate() {
         assert!(
-            samples[i * 48000 + 336..(i + 1) * 48000 - 336]
+            samples[i * 48000 + 480..(i + 1) * 48000 - 480]
                 .iter()
                 .all(|v| *v == sample)
         );

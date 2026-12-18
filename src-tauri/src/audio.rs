@@ -319,13 +319,7 @@ pub async fn session_command<R: tauri::Runtime>(
     tauri::async_runtime::spawn_blocking(move || {
         let root = recording_root(&app)?;
         let audio = app.state::<Audio>();
-        audio.library_action(
-            &root,
-            &folder,
-            &action,
-            title.as_deref(),
-            settings::load_preferences(app.clone())?.fade_ms,
-        )
+        audio.library_action(&root, &folder, &action, title.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -338,7 +332,6 @@ impl Audio {
         folder: &str,
         action: &str,
         title: Option<&str>,
-        fade_ms: u16,
     ) -> Result<Option<Outcome>, String> {
         use retake_core::library;
         let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
@@ -350,7 +343,7 @@ impl Audio {
             "rename" => library::rename(root, folder, title.ok_or("Missing title")?)?,
             "recover" => {
                 self.1.set(ACTIVE);
-                let result = retake_core::repair::recover(root, folder, fade_ms).map(|job| {
+                let result = retake_core::repair::recover(root, folder).map(|job| {
                     let outcome = job.save(None, retake_core::export::Conflict::Ask);
                     state.recovery = Some(Recovery::new(job, &outcome, false));
                     Some(outcome)
@@ -387,7 +380,7 @@ mod tests {
         raw.flush().unwrap();
         drop(raw);
         let entry = &retake_core::library::scan(dir.path()).unwrap()[0];
-        let recover = || audio.library_action(dir.path(), &entry.folder, "recover", None, 7);
+        let recover = || audio.library_action(dir.path(), &entry.folder, "recover", None);
         assert!(matches!(recover(), Ok(Some(Outcome::Saved { .. }))));
         assert!(recover().is_err());
         assert!(!audio.confirm_close());
@@ -401,13 +394,13 @@ mod tests {
         for action in ["open", "export", "rename", "replace", "recover"] {
             assert!(
                 audio
-                    .library_action(root, "../outside", action, Some("Title"), 7)
+                    .library_action(root, "../outside", action, Some("Title"))
                     .is_err()
             );
         }
         assert_eq!(
             audio
-                .library_action(root, "session", "rename", None, 7)
+                .library_action(root, "session", "rename", None)
                 .unwrap_err(),
             "Missing title"
         );

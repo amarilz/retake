@@ -17,7 +17,7 @@ fn stereo_reads_are_bounded_seekable_and_review_only_the_saved_clean_map() {
     raw.pause().unwrap();
     raw.resume().unwrap();
     raw.append(&[0.25, -0.25].repeat(30000)).unwrap();
-    let job = Export::new(raw.path(), raw.metadata(), 7);
+    let job = Export::new(raw.path(), raw.metadata());
     raw.finish().unwrap();
     assert!(matches!(
         job.save(None, Conflict::Ask),

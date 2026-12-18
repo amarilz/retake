@@ -211,19 +211,8 @@ export function Settings({
 						{duplicate && <p role="alert">Each shortcut must be unique.</p>}
 					</section>
 					<section>
-						<h2>Export and review</h2>
+						<h2>Session review</h2>
 						<div className="options">
-							<label>
-								Join fade (ms)
-								<input
-									type="number"
-									min="0"
-									max="100"
-									required
-									value={Number.isNaN(draft.fade_ms) ? "" : draft.fade_ms}
-									onChange={(e) => change({ fade_ms: e.target.valueAsNumber })}
-								/>
-							</label>
 							<label>
 								Preview radius (seconds)
 								<input
@@ -243,8 +232,8 @@ export function Settings({
 							</label>
 						</div>
 						<p>
-							Fades apply to new sessions. Preview radius sets the time on each
-							side of a join.
+							Preview radius sets how many seconds you hear before and after
+							each join.
 						</p>
 					</section>
 				</fieldset>

@@ -50,7 +50,7 @@ it("saves supported formats, timing and folder and applies the new bindings", as
 	change("Preferred format", "0");
 	click("Choose Folder");
 	await screen.findByText("/Volumes/Audio");
-	change("Join fade (ms)", "10");
+	expect(screen.queryByLabelText("Join fade (ms)")).toBeNull();
 	change("Preview radius (seconds)", "5");
 	bind("Checkpoint", "k");
 	click("Save Settings");
@@ -62,7 +62,6 @@ it("saves supported formats, timing and folder and applies the new bindings", as
 			rate: 44100,
 			channels: 2,
 			folder: "/Volumes/Audio",
-			fade_ms: 10,
 			radius_seconds: 5,
 			bindings: { ...defaults.bindings, checkpoint: "K" },
 		},

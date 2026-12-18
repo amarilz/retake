@@ -93,7 +93,7 @@ fn restored_session_renames_only_metadata_and_exports_from_original_edits() {
     raw.append(&[0.4; 500]).unwrap();
     raw.edit(Edit::Checkpoint, 200).unwrap();
     raw.edit(Edit::Retake, 300).unwrap();
-    let job = Export::new(raw.path(), raw.metadata(), 9);
+    let job = Export::new(raw.path(), raw.metadata());
     raw.finish().unwrap();
     assert!(matches!(
         job.save(None, Conflict::Ask),
@@ -148,4 +148,38 @@ fn restored_session_renames_only_metadata_and_exports_from_original_edits() {
     assert_eq!(fs::read(dest).unwrap(), clean);
     assert_eq!(fs::read(original).unwrap(), before);
     assert_eq!(read()["clean"], expected["clean"]);
+}
+
+#[test]
+fn reexport_preserves_a_legacy_session_with_disabled_fades() {
+    use retake_core::{
+        export::{Conflict, Outcome},
+        library::manual_export,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let mut raw = Raw::create(root.path(), "Legacy", 48000, 1).unwrap();
+    raw.append(&[0.4; 1200]).unwrap();
+    raw.edit(Edit::Checkpoint, 500).unwrap();
+    raw.edit(Edit::Retake, 700).unwrap();
+    let path = raw.path().with_file_name("session.json");
+    raw.finish().unwrap();
+    let mut data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    data["clean"] = json!({"render": {"fade_ms": 0}});
+    fs::write(&path, data.to_string()).unwrap();
+    let folder = path
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let (job, _) = manual_export(root.path(), folder).unwrap();
+    let dest = root.path().join("copy.wav");
+    assert!(matches!(
+        job.save(Some(&dest), Conflict::Ask),
+        Outcome::Saved { .. }
+    ));
+    let mut wav = hound::WavReader::open(dest).unwrap();
+    assert_eq!(wav.duration(), 1000);
+    assert!(wav.samples::<i32>().all(|sample| sample.unwrap() > 0));
 }

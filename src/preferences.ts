@@ -3,7 +3,6 @@ export const defaults = {
 	folder: null as string | null,
 	rate: 48000,
 	channels: 1,
-	fade_ms: 7,
 	radius_seconds: 3,
 	bindings: { extended: "A", retake: "S", checkpoint: "D", pause: "Space" },
 };

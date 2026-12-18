@@ -20,7 +20,6 @@ pub struct Preferences {
     pub channels: u16,
     pub folder: Option<PathBuf>,
     pub bindings: Bindings,
-    pub fade_ms: u16,
     pub radius_seconds: u16,
 }
 
@@ -37,7 +36,6 @@ impl Default for Preferences {
                 checkpoint: "D".into(),
                 pause: "Space".into(),
             },
-            fade_ms: 7,
             radius_seconds: 3,
         }
     }
@@ -48,7 +46,6 @@ impl Preferences {
         if self.rate == 0
             || self.channels == 0
             || self.channels > 256
-            || self.fade_ms > 100
             || !(1..=30).contains(&self.radius_seconds)
         {
             return Err("Invalid audio or review settings".into());
@@ -105,6 +102,23 @@ impl Preferences {
 mod tests {
     use super::*;
     #[test]
+    fn legacy_fade_is_ignored_without_losing_review_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut old = serde_json::to_value(Preferences::default()).unwrap();
+        old["fade_ms"] = 42.into();
+        old["radius_seconds"] = 8.into();
+        fs::write(dir.path().join("preferences.json"), old.to_string()).unwrap();
+        let prefs = Preferences::load(dir.path()).unwrap();
+        assert_eq!(prefs.radius_seconds, 8);
+        assert!(
+            serde_json::to_value(prefs)
+                .unwrap()
+                .get("fade_ms")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn restart_and_reset_leave_recordings_in_place() {
         let dir = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
@@ -117,7 +131,6 @@ mod tests {
             rate: 44100,
             channels: 2,
             folder: Some(root.path().into()),
-            fade_ms: 12,
             radius_seconds: 4,
             ..defaults.clone()
         };
