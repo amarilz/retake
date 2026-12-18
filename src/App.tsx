@@ -29,6 +29,28 @@ export function App() {
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
 	const mic = useMicrophone(connection === "Ready", preferences.device);
+	const [deviceError, setDeviceError] = useState("");
+	async function selectDevice(device: string) {
+		const next = { ...preferences, device };
+		setPreferences(next);
+		setDeviceError("");
+		if (settingsError) {
+			setDeviceError(
+				"Microphone selected for this launch only. Restore settings to save changes.",
+			);
+			return;
+		}
+		setPageBusy(true);
+		try {
+			await invoke("save_preferences", { preferences: next });
+		} catch (e) {
+			setDeviceError(
+				`Microphone selected but could not be saved: ${String(e)}`,
+			);
+		} finally {
+			setPageBusy(false);
+		}
+	}
 	const testing = mic.phase !== "off";
 	const raw = useRecording(connection === "Ready");
 	const [scanError, setScanError] = useState("");
@@ -131,15 +153,12 @@ export function App() {
 			) : page !== "Recorder" ? (
 				<Settings
 					value={preferences}
-					devices={mic.devices}
-					deviceError={mic.error}
-					refresh={mic.refresh}
 					busy={pageBusy}
 					setBusy={setPageBusy}
 					onSave={(saved) => {
 						setPreferences(saved);
 						setSettingsError("");
-						mic.setId(undefined);
+						setDeviceError("");
 						if (saved.folder !== preferences.folder) raw.clearSaved();
 					}}
 				/>
@@ -179,7 +198,12 @@ export function App() {
 									)}
 						</span>
 					</div>
-					<Microphone mic={mic} />
+					<Microphone mic={mic} saving={pageBusy} onSelect={selectDevice} />
+					{deviceError && (
+						<p role="alert" className="testing">
+							{deviceError}
+						</p>
+					)}
 					<div className="time">
 						<output data-phase={s.phase}>
 							{testing

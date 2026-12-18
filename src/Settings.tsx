@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { FolderOpen, RefreshCw, RotateCcw } from "lucide-react";
+import { FolderOpen, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import {
 	type Bindings,
@@ -7,7 +7,6 @@ import {
 	normalizeKey,
 	type Preferences,
 } from "./preferences";
-import { type Device, wavLabel } from "./useMicrophone";
 
 const actions: [keyof Bindings, string][] = [
 	["extended", "Extended Retake"],
@@ -17,29 +16,15 @@ const actions: [keyof Bindings, string][] = [
 ];
 type Props = {
 	value: Preferences;
-	devices: Device[];
-	refresh: () => Promise<void>;
-	deviceError: string;
 	onSave: (settings: Preferences) => void;
 	busy: boolean;
 	setBusy: (value: boolean) => void;
 };
 
-export function Settings({
-	value,
-	devices,
-	refresh,
-	deviceError,
-	onSave,
-	busy,
-	setBusy,
-}: Props) {
+export function Settings({ value, onSave, busy, setBusy }: Props) {
 	const [draft, setDraft] = useState(value);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
-	const input = draft.device
-		? devices.find((d) => d.id === draft.device)
-		: (devices.find((d) => d.is_default) ?? devices[0]);
 	const keys = Object.values(draft.bindings).map(normalizeKey);
 	const duplicate = new Set(keys).size !== keys.length;
 	function change(patch: Partial<Preferences>) {
@@ -54,7 +39,7 @@ export function Settings({
 		setMessage("");
 		try {
 			const saved = await invoke<Preferences>("save_preferences", {
-				preferences: settings,
+				preferences: { ...settings, device: value.device },
 			});
 			setDraft(saved);
 			onSave(saved);
@@ -95,35 +80,7 @@ export function Settings({
 				</div>
 				<fieldset disabled={busy}>
 					<section>
-						<h2>Recording</h2>
-						<div className="options">
-							<label>
-								Microphone
-								<select
-									value={draft.device}
-									onChange={(e) => change({ device: e.target.value })}
-								>
-									<option value="">System default</option>
-									{draft.device && !input && (
-										<option value={draft.device}>Unavailable microphone</option>
-									)}
-									{devices.map((d) => (
-										<option key={d.id} value={d.id}>
-											{d.name}
-										</option>
-									))}
-								</select>
-							</label>
-						</div>
-						<div className="settings-line">
-							<button type="button" onClick={refresh}>
-								<RefreshCw size={14} />
-								Refresh inputs
-							</button>
-							<p>{input ? wavLabel(input.wav) : "Microphone unavailable"}</p>
-						</div>
-						{deviceError && <p role="alert">{deviceError}</p>}
-						<h3>Recording folder</h3>
+						<h2>Recording folder</h2>
 						<div className="settings-line">
 							<span>{draft.folder ?? "~/Music/Retake"}</span>
 							<button type="button" onClick={choose}>

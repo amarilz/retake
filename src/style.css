@@ -664,17 +664,12 @@ dialog p {
 	gap: 14px;
 	margin-top: 14px;
 }
-.settings label,
-.settings h3 {
+.settings label {
 	display: grid;
 	gap: 6px;
 	color: #ced4da;
 	font-size: 13px;
 }
-.settings h3 {
-	margin-top: 16px;
-}
-.settings select,
 .settings .options input {
 	border: 1px solid #393f45;
 	background: #111315;

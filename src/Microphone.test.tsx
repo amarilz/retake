@@ -57,7 +57,10 @@ function click(name: string) {
 it("shows live levels during the three-second test and cancels without a clip", async () => {
 	await open();
 	const select = screen.getByLabelText("Microphone") as HTMLSelectElement;
-	expect(select.value).toBe("2");
+	expect(select.value).toBe("");
+	expect(select.selectedOptions[0].textContent).toBe(
+		"System default · External",
+	);
 	fireEvent.change(select, { target: { value: "1" } });
 	call
 		.mockResolvedValueOnce(undefined)
@@ -173,4 +176,48 @@ it("keeps test controls disabled when no devices are available", async () => {
 		name: "Test Microphone",
 	}) as HTMLButtonElement;
 	expect(test.disabled).toBe(true);
+});
+
+it("keeps the chosen input usable when saving fails", async () => {
+	await open();
+	call.mockRejectedValueOnce("Read only");
+	fireEvent.change(screen.getByLabelText("Microphone"), {
+		target: { value: "1" },
+	});
+	await screen.findByText(/Microphone selected but could not be saved/);
+	expect((screen.getByLabelText("Microphone") as HTMLSelectElement).value).toBe(
+		"1",
+	);
+});
+
+it("restores a pinned microphone on launch and can return to the system default", async () => {
+	let saved = defaults;
+	call.mockReset().mockImplementation(async (cmd, args) => {
+		if (cmd === "recorder_state") return "ready";
+		if (cmd === "load_preferences") return saved;
+		if (cmd === "list_inputs")
+			return [
+				{ id: "1", name: "Internal", is_default: true },
+				{ id: "2", name: "External" },
+			];
+		if (cmd === "save_preferences")
+			saved = (args as { preferences: typeof defaults }).preferences;
+		return null;
+	});
+	const view = render(<App />);
+	await screen.findByText("External");
+	fireEvent.change(screen.getByLabelText("Microphone"), {
+		target: { value: "2" },
+	});
+	await waitFor(() => expect(saved.device).toBe("2"));
+	view.unmount();
+	render(<App />);
+	await screen.findByText("External");
+	const select = screen.getByLabelText("Microphone") as HTMLSelectElement;
+	expect(select.value).toBe("2");
+	fireEvent.change(select, { target: { value: "" } });
+	await waitFor(() => expect(saved.device).toBe(""));
+	expect(select.selectedOptions[0].textContent).toBe(
+		"System default · Internal",
+	);
 });

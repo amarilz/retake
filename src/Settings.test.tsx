@@ -49,12 +49,20 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 });
-it("saves the device and folder and applies the new bindings", async () => {
+it("keeps microphone selection in Recorder when saving settings", async () => {
+	expect(screen.queryByLabelText("Microphone")).toBeNull();
+	expect(screen.queryByText("Refresh inputs")).toBeNull();
+	click("Recorder");
 	change("Microphone", "jack");
 	expect(screen.queryByLabelText("Preferred format")).toBeNull();
 	expect(
 		screen.getByText("Fallback · 44.1 kHz · Stereo · 24-bit PCM"),
 	).toBeTruthy();
+	expect(call).toHaveBeenCalledWith("save_preferences", {
+		preferences: { ...defaults, device: "jack" },
+	});
+	await screen.findByText("Settings", { selector: "button:not(:disabled)" });
+	click("Settings");
 	click("Choose Folder");
 	await screen.findByText("/Volumes/Audio");
 	expect(screen.queryByLabelText("Join fade (ms)")).toBeNull();

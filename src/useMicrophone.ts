@@ -33,10 +33,8 @@ export type Reading = {
 };
 type Phase = "off" | "opening" | "test" | "closing" | "playing";
 
-export function useMicrophone(ready: boolean, preferred = "") {
+export function useMicrophone(ready: boolean, requested = "") {
 	const [devices, setDevices] = useState<Device[]>([]);
-	const [override, setId] = useState<string>();
-	const requested = override ?? preferred;
 	const unavailable = !!requested && !devices.some((d) => d.id === requested);
 	const id = unavailable
 		? ""
@@ -155,7 +153,7 @@ export function useMicrophone(ready: boolean, preferred = "") {
 		unavailable,
 		devices,
 		id,
-		setId,
+		requested,
 		phase,
 		reading,
 		error,

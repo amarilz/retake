@@ -3,8 +3,12 @@ import type { useMicrophone } from "./useMicrophone";
 
 export function Microphone({
 	mic: m,
+	saving,
+	onSelect,
 }: {
 	mic: ReturnType<typeof useMicrophone>;
+	saving: boolean;
+	onSelect: (id: string) => void;
 }) {
 	const { phase: p, reading: r } = m;
 	const seconds = Math.max(0, 3 - Math.floor((r?.elapsed_ms ?? 0) / 1000));
@@ -14,15 +18,21 @@ export function Microphone({
 				<Mic size={16} aria-hidden="true" />
 				<select
 					aria-label="Microphone"
-					value={m.id}
-					disabled={p !== "off"}
-					onChange={(e) => m.setId(e.target.value)}
+					value={m.requested}
+					disabled={saving || p !== "off"}
+					onChange={(e) => onSelect(e.target.value)}
 				>
 					{m.unavailable && (
-						<option value="">Selected microphone unavailable</option>
+						<option value={m.requested}>Selected microphone unavailable</option>
 					)}
 					{!m.unavailable && !m.devices.length && (
 						<option value="">No microphone found</option>
+					)}
+					{m.devices.length > 0 && (
+						<option value="">
+							System default ·{" "}
+							{m.devices.find((d) => d.is_default)?.name ?? m.devices[0].name}
+						</option>
 					)}
 					{m.devices.map((d) => (
 						<option key={d.id} value={d.id}>
