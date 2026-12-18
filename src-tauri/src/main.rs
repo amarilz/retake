@@ -35,6 +35,7 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             audio::delete_session,
             player::open_track,
             player::read_track,
+            player::review_waveforms,
             player::close_track,
             audio::session_command,
             audio::start_monitor,
