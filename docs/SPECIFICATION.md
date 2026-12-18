@@ -1,6 +1,6 @@
 # Retake Studio product specification
 
-This document covers the remaining MVP requirements. The [README](../README.md) describes how to use the current app. See the [roadmap](ROADMAP.md) for acceptance checks.
+This document defines the reliability requirements and release scope. The [README](../README.md) describes how to use the current app. See the [roadmap](ROADMAP.md) for acceptance checks.
 
 ## Recovery and storage
 

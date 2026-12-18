@@ -4,9 +4,21 @@ The [specification](SPECIFICATION.md) covers the remaining MVP requirements. See
 
 ## 10. Recovery and release validation
 
-Complete crash recovery, capacity warnings, WAV limit protection and device restoration. Calibrate fades and validate end-to-end performance on the reference Mac.
+### Automated results on macOS
 
-**Exit check.** Interrupt capture and export at controlled points. Recover complete frames, saved retakes and the unfinished take. Test stale headers, truncated metadata, disk pressure and manual resume after reattachment. Run a two-hour recording and verify bounded audio buffering, responsive controls and valid outputs.
+- Controlled interruptions verified recovery of complete frames and saved decisions, preservation of the interrupted source and survival of the previous Clean during replacement. Tests also cover stale headers, damaged metadata, capacity thresholds and device compatibility.
+- The scripted synthetic session produced eight seconds of RAW and four seconds of Clean. All three join previews were readable. macOS `afinfo` accepted both files. Reopening, renaming and exporting again produced an identical Clean without changing RAW.
+- Accelerated 48 kHz mono capture with 120 retakes produced 345,600,000 RAW frames (2 hours) and 339,840,000 Clean frames (1 hour 58 minutes). Peak resident memory of the test process was about 9 MiB. This measures the recording worker and export, excluding desktop UI and hardware.
+
+Run the long test separately with about 2.1 GB of temporary storage.
+
+```sh
+cargo test --release --offline --locked -p retake-core --lib two_hour_recording -- --ignored --nocapture
+```
+
+### Remaining checks on the reference Mac
+
+Only the built-in microphone was detected during validation. Verify lavalier routing, jack removal, reconnection and manual resume. Check control responsiveness and memory during a real-time two-hour session. Calibrate fades by ear using the acceptance run below.
 
 ## MVP acceptance run
 

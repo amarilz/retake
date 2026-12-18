@@ -1,10 +1,10 @@
 # Retake Studio architecture
 
-These constraints apply to the remaining work in the [roadmap](ROADMAP.md). See the [specification](SPECIFICATION.md) for user-facing behavior.
+The [roadmap](ROADMAP.md) tracks validation of these constraints. See the [specification](SPECIFICATION.md) for user-facing behavior.
 
 ## Interrupted sessions
 
-1. On startup, identify unfinished sessions and inspect the WAV format and payload. Header lengths can be stale. Preserve the interrupted source during repair.
+1. On startup, identify unfinished sessions. During recovery, inspect the WAV format and payload. Header lengths can be stale. Preserve the interrupted source during repair.
 2. Recover only complete interleaved frames. Use unsigned 64-bit frame positions and half-open RAW ranges `[start, end)`. Reconcile saved decisions against the recovered frame count and report invalid or missing decisions. Never infer lost retakes.
 3. Treat recoverable trailing audio as an open take and finalize it. Persist the recovered session atomically before export. An export failure must leave the recovered RAW usable.
 

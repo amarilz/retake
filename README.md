@@ -76,11 +76,17 @@ macOS requests microphone access on first use. If access is denied, enable Retak
 Select a microphone, stop any input monitoring and enter an optional session name. **Start Recording** opens the selected device and creates a new session directory in the selected recording folder (by default `~/Music/Retake Studio` on macOS). Blank names use local date and time. The app adds a numeric suffix if the directory already exists.
 
 - **Pause** or **Space** releases the microphone and drains accepted frames. **Resume** or **Space** reopens the same device with the original format. Time spent paused adds no silence.
-- Input loss, a stalled input or buffer overflow pauses the session with a warning. Reconnect the original input and resume manually, or choose **Stop** to keep the captured audio.
+- Input loss, a stalled input or buffer overflow pauses the session with a warning. Reconnect the original input, wait for the device and format check and resume manually, or choose **Stop** to keep the captured audio.
 - **Stop** confirms the final open take, finalizes the interleaved 24-bit PCM WAV and displays its path. The RAW file retains every captured frame, including discarded takes.
 - Closing the window or quitting while recording or paused asks for confirmation. **Continue Recording** leaves the current state unchanged. **Stop and Save** waits for export before quitting. If export fails, the app stays open.
 
-The worker updates the WAV header and syncs audio before atomically replacing `session.json` approximately once a second and at state changes. Frame counts refer to complete multichannel frames. Recovery after an abrupt shutdown and disk capacity warnings are scheduled for milestone 10.
+The worker updates the WAV header and syncs audio before atomically replacing `session.json` approximately once a second and at state changes. Frame counts refer to complete multichannel frames.
+
+### Recovery and recording limits
+
+After an unexpected exit, choose **Review Recovery** at startup or open **Sessions**, then choose **Recover Session**. The app preserves the interrupted WAV, copies complete frames into a separate file and applies saved discard decisions. It keeps the unfinished take and marks the session **Recovered**. Buffered audio and decisions made since the last save may be lost. The app cannot reconstruct corrupt metadata. Recovery ends recording and starts Clean export. If export fails, retry from **Sessions**.
+
+The time estimate accounts for the WAV limit, pending Clean output and a 16 MiB reserve. It assumes all future audio will be kept. The app checks roughly once a second, warns at five minutes remaining and stops at two seconds remaining. Sudden disk exhaustion can still interrupt writing.
 
 ### Recorder shortcuts
 
