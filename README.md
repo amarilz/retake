@@ -26,8 +26,10 @@ Choose a microphone in **Recorder**. On macOS, Core Audio notifies Retake when d
 | --- | --- |
 | D | Confirm the current take and set a checkpoint |
 | S | Discard audio since the last checkpoint |
-| A | Discard the current take and one confirmed block per press |
+| A | Previous — discard the current block and the last confirmed block |
 | Space | Pause or resume |
+
+The strip above the controls shows the last four confirmed blocks in green and the current block in amber. Hover over **Previous** or **Retake** to preview which blocks you will discard. Each button shows how much audio will be removed from the Clean WAV. Press **Previous** again to go back one more checkpoint.
 
 There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/Retake`. Open **Sessions** to check the saved WAV format, review joins or export again. Each join preview includes up to three seconds on each side. The speed slider adjusts RAW and Clean playback from 0.1× to 2× in 0.1× steps. It starts at 1×. Playback preserves voice pitch and leaves the WAV files unchanged.
 

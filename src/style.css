@@ -221,9 +221,13 @@ footer button {
 	height: 48px;
 }
 .controls button {
+	flex-direction: column;
+	height: 58px;
+	gap: 2px;
 	flex: 1 1 auto;
 	padding: 0 9px;
 }
+[data-action="extended"],
 [data-action="stop"],
 [data-action="retake"] {
 	color: var(--red);
@@ -805,5 +809,49 @@ dialog p {
 	}
 	.recorder:has(.reading-blocks) .wave {
 		height: clamp(42px, calc(50vh - 240px), 120px);
+	}
+}
+
+.control-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	white-space: nowrap;
+}
+.controls small {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+footer:has([data-action="extended"]:enabled:hover)
+	.saved-block:nth-last-child(2),
+footer:not(:has(.controls button:hover)):has(
+		[data-action="extended"]:enabled:focus-visible
+	)
+	.saved-block:nth-last-child(2),
+footer:has(
+		:is([data-action="extended"], [data-action="retake"]):enabled:is(
+			:hover,
+			:focus-visible
+		)
+	)
+	.current-block {
+	color: var(--red);
+	background: #422126;
+	border-color: var(--red);
+}
+@media (max-width: 760px), (max-height: 635px) {
+	.controls button {
+		height: 46px;
+		gap: 0;
+	}
+	.control-label {
+		gap: 5px;
+	}
+}
+@media (max-width: 760px) {
+	.controls button:nth-last-child(-n + 2) {
+		height: 36px;
 	}
 }

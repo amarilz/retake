@@ -11,10 +11,17 @@ import {
 } from "lucide-react";
 import { useContext } from "react";
 import { ShortcutContext } from "./shortcuts";
-import { type Action, clock, enabled, type Timeline } from "./timeline";
+import {
+	type Action,
+	blockTime,
+	clock,
+	enabled,
+	type Timeline,
+} from "./timeline";
 
 export function Controls({
 	session: s,
+	rate,
 	focused,
 	dispatch,
 	flash,
@@ -23,6 +30,7 @@ export function Controls({
 	sequence = 0,
 }: {
 	session: Timeline;
+	rate: number;
 	focused: boolean;
 	dispatch: (action: Action) => void;
 	flash?: Action;
@@ -32,8 +40,25 @@ export function Controls({
 }) {
 	const keys: Partial<Record<Action, string>> = useContext(ShortcutContext);
 	const paused = s.phase === "paused";
+	const current = s.total - s.since;
+	const previous = s.confirmed.at(-1);
+	// RAW positions can include earlier discarded attempts between these blocks.
+	const details: Partial<Record<Action, string>> = {
+		extended: previous
+			? `−${blockTime(current + (previous.end - previous.start), rate)}`
+			: "—",
+		retake: current ? `−${blockTime(current, rate)}` : "—",
+		checkpoint: `Block #${s.confirmed.length + 1}`,
+	};
+	const descriptions: Partial<Record<Action, string>> = {
+		extended: previous
+			? "Discard the current block and the last confirmed block"
+			: "No confirmed block yet",
+		retake: "Discard the current block",
+		checkpoint: "Keep the current block and start a new one",
+	};
 	const controls = [
-		["extended", "Extended Retake", SkipBack],
+		["extended", "Previous", SkipBack],
 		["retake", "Retake", RotateCcw],
 		["checkpoint", "Checkpoint", Bookmark],
 		["pause", paused ? "Resume" : "Pause", paused ? Play : Pause],
@@ -45,6 +70,10 @@ export function Controls({
 				<button
 					key={action === flash ? action + sequence : action}
 					aria-label={label}
+					title={descriptions[action]}
+					aria-description={
+						details[action] && `${descriptions[action]} · ${details[action]}`
+					}
 					aria-keyshortcuts={keys[action]}
 					data-action={action}
 					data-flash={action === flash}
@@ -54,9 +83,12 @@ export function Controls({
 					}
 					onClick={() => dispatch(action)}
 				>
-					<Icon size={17} />
-					{label}
-					{keys[action] && <kbd>{keys[action]}</kbd>}
+					<span className="control-label">
+						<Icon size={17} />
+						{label}
+						{keys[action] && <kbd>{keys[action]}</kbd>}
+					</span>
+					{details[action] && <small>{details[action]}</small>}
 				</button>
 			))}
 		</div>

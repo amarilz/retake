@@ -177,9 +177,7 @@ it("shows acknowledged edits while paused and preserves clean time after Stop", 
 			true,
 		);
 	expect(
-		screen
-			.getByRole("button", { name: "Extended Retake" })
-			.hasAttribute("disabled"),
+		screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled"),
 	).toBe(false);
 	click("Stop");
 	await screen.findByText(/Saved RAW/);
@@ -217,9 +215,7 @@ it("enables an attempt of one frame with no earlier checkpoints", async () => {
 			false,
 		);
 	expect(
-		screen
-			.getByRole("button", { name: "Extended Retake" })
-			.hasAttribute("disabled"),
+		screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled"),
 	).toBe(true);
 });
 
@@ -420,4 +416,68 @@ it("uses pushed progress and device events without active status polling", async
 	edits = { input_ready: false, warning: "Input disconnected" };
 	events.dispatchEvent(new Event("audio-inputs-changed"));
 	await screen.findByText(/Waiting for the original/);
+});
+
+it("previews only kept audio and steps back one checkpoint per Previous command", async () => {
+	phase = "recording";
+	const confirmed = [
+		{ start: 0, end: 48000 },
+		{ start: 96000, end: 240000 },
+	];
+	const rejected = [
+		{ start: 48000, end: 96000 },
+		{ start: 240000, end: 288000 },
+	];
+	edits = {
+		frames: 384000,
+		takes: { confirmed, rejected, attempt_start: 288000, retakes: 2 },
+		discarded_frames: 96000,
+	};
+	render(<App />);
+	const previous = await screen.findByRole("button", { name: "Previous" });
+	const button = (name: string) => screen.getByRole("button", { name });
+	expect(previous.getAttribute("aria-keyshortcuts")).toBe("A");
+	expect(previous.textContent).toContain("−5.0 s");
+	expect(button("Retake").textContent).toContain("−2.0 s");
+	expect(button("Checkpoint").textContent).toContain("Block #3");
+	click("Previous");
+	await waitFor(() =>
+		expect(call).toHaveBeenCalledWith("edit_recording", { action: "extended" }),
+	);
+	function progress(sequence: number, frames: number, discarded: number) {
+		const kept = confirmed.slice(0, 2 - sequence);
+		const start = kept.at(-1)?.end ?? 0;
+		edits = {
+			frames,
+			discarded_frames: frames - start,
+			takes: {
+				confirmed: kept,
+				rejected: [{ start, end: frames }],
+				attempt_start: frames,
+				retakes: 2 + sequence,
+			},
+			last_edit: { sequence, action: "extended", frame: frames, discarded },
+		};
+		act(() => {
+			events.dispatchEvent(
+				Object.assign(new Event("recording-progress"), {
+					payload: { ...snapshot, ...edits, phase },
+				}),
+			);
+		});
+	}
+	progress(1, 384000, 240000);
+	await screen.findByText("Previous · 5.0 s discarded");
+	expect(button("Previous").textContent).toContain("−1.0 s");
+	expect(button("Retake").hasAttribute("disabled")).toBe(true);
+	fireEvent.keyDown(window, { key: "a" });
+	await waitFor(() =>
+		expect(
+			call.mock.calls.filter(([cmd]) => cmd === "edit_recording"),
+		).toHaveLength(2),
+	);
+	progress(2, 384000, 48000);
+	expect(button("Previous").hasAttribute("disabled")).toBe(true);
+	expect(button("Checkpoint").textContent).toContain("Block #1");
+	expect(screen.getByText("Recording")).toBeTruthy();
 });

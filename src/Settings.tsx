@@ -9,7 +9,7 @@ import {
 } from "./preferences";
 
 const actions: [keyof Bindings, string][] = [
-	["extended", "Extended Retake"],
+	["extended", "Previous"],
 	["retake", "Retake"],
 	["checkpoint", "Checkpoint"],
 	["pause", "Pause / Resume"],
