@@ -1,4 +1,4 @@
-# Retake Studio product specification
+# Retake product specification
 
 This document defines the reliability requirements and release scope. The [README](../README.md) describes how to use the current app. See the [roadmap](ROADMAP.md) for acceptance checks.
 

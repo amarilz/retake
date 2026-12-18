@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Retake Studio uses your microphone to monitor input and record narration on this Mac.</string>
+  <string>Retake uses your microphone to monitor input and record narration on this Mac.</string>
 </dict>
 </plist>

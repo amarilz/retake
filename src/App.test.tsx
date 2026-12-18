@@ -25,6 +25,7 @@ it("waits for the desktop command before reporting readiness", async () => {
 		.mockResolvedValueOnce(defaults)
 		.mockResolvedValueOnce([]);
 	render(<App />);
+	expect(screen.getByText("Retake", { selector: "strong" })).toBeTruthy();
 	expect(screen.getByRole("status").textContent).toBe("Connecting…");
 	expect(invoke).toHaveBeenCalledWith("recorder_state");
 	await screen.findByText("Ready");

@@ -51,7 +51,7 @@ fn main() {
     let builder = menu::install(builder);
     configure(builder)
         .build(tauri::generate_context!())
-        .expect("failed to build Retake Studio")
+        .expect("failed to build Retake")
         .run(|app, event| match event {
             tauri::RunEvent::WindowEvent {
                 event: tauri::WindowEvent::CloseRequested { api, .. },

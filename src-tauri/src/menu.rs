@@ -25,7 +25,7 @@ pub fn install<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             application.append(&MenuItem::with_id(
                 app,
                 QUIT,
-                "Quit Retake Studio",
+                "Quit Retake",
                 true,
                 Some("Cmd+Q"),
             )?)?;

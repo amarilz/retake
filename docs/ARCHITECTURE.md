@@ -1,4 +1,4 @@
-# Retake Studio architecture
+# Retake architecture
 
 The [roadmap](ROADMAP.md) tracks validation of these constraints. See the [specification](SPECIFICATION.md) for user-facing behavior.
 

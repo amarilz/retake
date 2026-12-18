@@ -96,7 +96,7 @@ fn permission() -> Result<(), String> {
         }
         if AVCaptureDevice::authorizationStatusForMediaType(audio) != Status::Authorized {
             return Err(
-                "Allow Retake Studio in System Settings → Privacy & Security → Microphone.".into(),
+                "Allow Retake in System Settings → Privacy & Security → Microphone.".into(),
             );
         }
     }

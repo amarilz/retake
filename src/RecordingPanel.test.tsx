@@ -17,7 +17,7 @@ const snapshot = {
 	remaining_seconds: 7200,
 	capacity_limit: "WAV size",
 	title: "Episode",
-	path: "/Music/Retake Studio/Episode-raw.wav",
+	path: "/Music/Retake/Episode-raw.wav",
 	frames: 96000,
 	takes: {
 		attempt_start: 48000,
@@ -109,7 +109,7 @@ it("records with the selected device and acknowledges Stop only after finalizati
 		id: "earpods",
 		title: "Episode",
 	});
-	expect(screen.getByText("Retake")).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Retake" })).toBeTruthy();
 	fireEvent.keyDown(window, { key: " " });
 	await screen.findByText("Paused");
 	click("Resume");

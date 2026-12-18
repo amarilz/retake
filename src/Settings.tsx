@@ -154,7 +154,7 @@ export function Settings({
 						{deviceError && <p role="alert">{deviceError}</p>}
 						<h3>Recording folder</h3>
 						<div className="settings-line">
-							<span>{draft.folder ?? "~/Music/Retake Studio"}</span>
+							<span>{draft.folder ?? "~/Music/Retake"}</span>
 							<button type="button" onClick={choose}>
 								<FolderOpen size={15} />
 								Choose Folder

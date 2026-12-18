@@ -1,4 +1,4 @@
-# Retake Studio delivery roadmap
+# Retake delivery roadmap
 
 The [specification](SPECIFICATION.md) covers the remaining MVP requirements. See the [architecture](ARCHITECTURE.md) for implementation constraints and [project conventions](../AGENTS.md) for testing and commits.
 

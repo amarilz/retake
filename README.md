@@ -1,4 +1,4 @@
-# Retake Studio
+# Retake
 
 An offline desktop recorder for scripted narration. See the [specification](docs/SPECIFICATION.md), [architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md).
 
@@ -38,7 +38,7 @@ npm run tauri -- dev
 
 # Build and launch the standalone macOS application
 npm run tauri -- build --bundles app
-open "target/release/bundle/macos/Retake Studio.app"
+open "target/release/bundle/macos/Retake.app"
 ```
 
 The bundle embeds the frontend. It runs without a browser, development server or internet connection. The microphone purpose string is supplied by `src-tauri/Info.plist`.
@@ -58,7 +58,7 @@ The desktop test exercises the registered IPC handler using Tauri's mock runtime
 Choose **Save Settings** to apply changes across launches. Leaving the page discards unsaved edits. **Restore Defaults** immediately saves the defaults and leaves session files untouched.
 
 - **Microphone** selects the preferred input. The default follows the system input. Select a supported rate and channel count under **Preferred format**. The app records 24-bit PCM and shows the negotiated format during monitoring and recording. If a saved microphone is missing, reconnect it and refresh or select another input. Selecting an input directly in Recorder overrides the preference for the current run.
-- **Choose Folder** sets the location for future recordings and the Sessions library. Existing recordings stay in place. **Use Default** selects `~/Music/Retake Studio` on macOS.
+- **Choose Folder** sets the location for future recordings and the Sessions library. Existing recordings stay in place. **Use Default** selects `~/Music/Retake` on macOS.
 - **Recorder shortcuts** accepts one unmodified character or Space per action. Focus a field and press the desired key. Each binding must be unique. The hints update after saving.
 - **Join fade** sets the maximum fade per side in milliseconds (0–100, default 7) for new recordings. Existing renders retain their own settings. **Preview radius** sets the number of seconds on either side of a join (1–30, default 3).
 
@@ -69,11 +69,11 @@ Choose **Save Settings** to apply changes across launches. Leaving the page disc
 3. Choose **Test Microphone** and speak for five seconds. **Cancel** discards the test early. The input closes automatically before review.
 4. Choose **Play Test** for one local playback or **Discard** to skip it. The clip is released when playback finishes or is stopped. Tests use an in-memory 16-bit PCM WAV at the negotiated rate and channel count. Neither mode creates files or adds a session to history.
 
-macOS requests microphone access on first use. If access is denied, enable Retake Studio in System Settings → Privacy & Security → Microphone. Check the actual input name before testing an external microphone. The system may report a headset name for a jack input.
+macOS requests microphone access on first use. If access is denied, enable Retake in System Settings → Privacy & Security → Microphone. Check the actual input name before testing an external microphone. The system may report a headset name for a jack input.
 
 ### Record a RAW session
 
-Select a microphone, stop any input monitoring and enter an optional session name. **Start Recording** opens the selected device and creates a new session directory in the selected recording folder (by default `~/Music/Retake Studio` on macOS). Blank names use local date and time. The app adds a numeric suffix if the directory already exists.
+Select a microphone, stop any input monitoring and enter an optional session name. **Start Recording** opens the selected device and creates a new session directory in the selected recording folder (by default `~/Music/Retake` on macOS). Blank names use local date and time. The app adds a numeric suffix if the directory already exists.
 
 - **Pause** or **Space** releases the microphone and drains accepted frames. **Resume** or **Space** reopens the same device with the original format. Time spent paused adds no silence.
 - Input loss, a stalled input or buffer overflow pauses the session with a warning. Reconnect the original input, wait for the device and format check and resume manually, or choose **Stop** to keep the captured audio.

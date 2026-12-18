@@ -33,7 +33,7 @@ pub fn root<R: Runtime>(app: &AppHandle<R>, prefs: &Preferences) -> Result<PathB
             .path()
             .audio_dir()
             .map_err(|e| e.to_string())?
-            .join("Retake Studio")),
+            .join("Retake")),
     }
 }
 
@@ -68,6 +68,17 @@ end try"#,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_library_uses_the_product_name() {
+        let app = crate::configure(tauri::test::mock_builder())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        assert_eq!(
+            root(app.handle(), &Preferences::default()).unwrap(),
+            app.path().audio_dir().unwrap().join("Retake")
+        );
+    }
+
     #[test]
     fn changing_library_roots_never_moves_sessions_or_substitutes_a_missing_folder() {
         use retake_core::{library, raw::Raw};

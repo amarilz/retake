@@ -89,7 +89,7 @@ export function App() {
 			<header>
 				<strong>
 					<AudioLines color="#75e8b6" size={26} />
-					Retake Studio
+					Retake
 				</strong>
 				<nav aria-label="Main">
 					{pages.map(([label, Icon]) => (
