@@ -111,10 +111,12 @@ export function App() {
 			<header>
 				<strong>
 					<AudioLines color="#75e8b6" size={26} />
-					Retake
-					<small className="text-xs font-medium tracking-normal text-gray-400">
-						V{version.trim()}
-					</small>
+					<span>
+						Retake
+						<small className="text-xs font-medium tracking-normal text-gray-400">
+							V{version.trim()}
+						</small>
+					</span>
 				</strong>
 				<nav aria-label="Main">
 					{pages.map(([label, Icon]) => (

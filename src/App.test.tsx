@@ -30,7 +30,7 @@ function backend(answers: Record<string, unknown> = {}) {
 it("waits for the desktop command before reporting readiness", async () => {
 	backend();
 	render(<App />);
-	const brand = screen.getByText("Retake", { selector: "strong" });
+	const brand = screen.getByText("Retake", { selector: "header strong span" });
 	expect(brand.querySelector("small")?.textContent).toBe(`V${version.trim()}`);
 	expect(screen.getByRole("status").textContent).toBe("Connecting…");
 	expect(invoke).toHaveBeenCalledWith("recorder_state");
