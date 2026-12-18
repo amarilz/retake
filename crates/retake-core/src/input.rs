@@ -89,7 +89,22 @@ fn choose(
 const OVERFLOW: u8 = 1;
 const LOST: u8 = 2;
 
+#[derive(Clone, Default)]
+pub(crate) struct Wake(Arc<std::sync::OnceLock<crate::wake::Unparker>>);
+
+impl Wake {
+    pub fn register(&self, worker: &crate::wake::Parker) {
+        self.0.get_or_init(|| worker.unparker());
+    }
+    fn notify(&self) {
+        if let Some(worker) = self.0.get() {
+            worker.unpark();
+        }
+    }
+}
+
 struct Sender {
+    wake: Wake,
     producer: HeapProd<f32>,
     channels: usize,
     fault: Arc<AtomicU8>,
@@ -105,12 +120,14 @@ impl Sender {
         }
         if !data.len().is_multiple_of(self.channels) || self.producer.vacant_len() < data.len() {
             self.fault.store(OVERFLOW, Ordering::Release);
+            self.wake.notify();
             return;
         }
         self.producer
             .push_iter(data.iter().map(|x| x.to_sample::<f32>()));
         self.cursor
             .fetch_add((data.len() / self.channels) as u64, Ordering::Release);
+        self.wake.notify();
     }
     fn stream<T: cpal::SizedSample>(
         mut self,
@@ -121,10 +138,14 @@ impl Sender {
         f32: cpal::FromSample<T>,
     {
         let fault = self.fault.clone();
+        let wake = self.wake.clone();
         device.build_input_stream(
             config,
             move |data: &[T], _| self.send(data),
-            move |_| fault.store(LOST, Ordering::Release),
+            move |_| {
+                fault.store(LOST, Ordering::Release);
+                wake.notify();
+            },
             None,
         )
     }
@@ -159,6 +180,7 @@ impl Identity {
 }
 
 pub struct Capture {
+    pub(crate) wake: Wake,
     pub(crate) identity: Option<Identity>,
     stream: Option<cpal::Stream>,
     fault: Arc<AtomicU8>,
@@ -211,8 +233,10 @@ impl Capture {
         let rate = config.sample_rate();
         let (producer, consumer) = HeapRb::new(rate as usize * channels as usize).split();
         let fault = Arc::new(AtomicU8::new(0));
+        let wake = Wake::default();
         let cursor = Arc::new(AtomicU64::new(0));
         let sender = Sender {
+            wake: wake.clone(),
             producer,
             channels: channels.into(),
             fault: fault.clone(),
@@ -234,6 +258,7 @@ impl Capture {
             identity: Some(identity),
             stream: Some(stream),
             fault,
+            wake,
             cursor,
             consumer,
             rate,
@@ -267,9 +292,11 @@ impl Capture {
     #[cfg(test)]
     pub(crate) fn accelerated() -> (Self, impl FnMut(&[f32])) {
         let (producer, consumer) = HeapRb::new(48000).split();
+        let wake = Wake::default();
         let cursor = Arc::new(AtomicU64::new(0));
         let fault = Arc::new(AtomicU8::new(0));
         let mut sender = Sender {
+            wake: wake.clone(),
             producer,
             cursor: cursor.clone(),
             channels: 1,
@@ -280,6 +307,7 @@ impl Capture {
                 identity: None,
                 stream: None,
                 consumer,
+                wake,
                 cursor,
                 fault,
                 rate: 48000,
@@ -299,8 +327,10 @@ impl Capture {
     ) -> Self {
         let (producer, consumer) = HeapRb::new(capacity).split();
         let fault = Arc::new(AtomicU8::new(0));
+        let wake = Wake::default();
         let cursor = Arc::new(AtomicU64::new(0));
         let mut sender = Sender {
+            wake: wake.clone(),
             producer,
             channels: channels.into(),
             fault: fault.clone(),
@@ -317,6 +347,7 @@ impl Capture {
             stream: None,
             consumer,
             fault,
+            wake,
             cursor,
             rate,
             channels,
@@ -360,6 +391,7 @@ mod tests {
     fn overflow_never_publishes_partial_stereo_frames() {
         let (producer, mut consumer) = HeapRb::new(4).split();
         let mut tx = Sender {
+            wake: Wake::default(),
             producer,
             channels: 2,
             fault: Arc::default(),

@@ -2493,7 +2493,9 @@ version = "1.0.0"
 dependencies = [
  "chrono",
  "cpal",
+ "dispatch2",
  "hound",
+ "parking",
  "ringbuf",
  "rustix",
  "same-file",

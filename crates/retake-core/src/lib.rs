@@ -37,3 +37,4 @@ mod tests {
         assert_eq!(RecorderState::default().as_str(), "ready");
     }
 }
+mod wake;

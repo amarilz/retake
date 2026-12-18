@@ -12,7 +12,7 @@ use crate::{
 use serde::Serialize;
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::mpsc::{self, Receiver, Sender, TryRecvError},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -80,6 +80,7 @@ struct Clock {
 pub struct Editor {
     clock: Arc<Mutex<Clock>>,
     sender: Sender<Request>,
+    wake: crate::wake::Unparker,
 }
 
 impl Editor {
@@ -97,6 +98,7 @@ impl Editor {
                 frame,
             })
             .map_err(|_| "Recording stopped")?;
+        self.wake.unpark();
         Ok(clock.sequence)
     }
 }
@@ -132,7 +134,9 @@ impl Recording {
     ) -> Result<Self, String> {
         let (sender, receiver) = mpsc::channel();
         let clock = Arc::new(Mutex::new(Clock::default()));
+        let (wait, wake) = crate::wake::pair();
         let editor = Editor {
+            wake,
             sender,
             clock: clock.clone(),
         };
@@ -143,7 +147,7 @@ impl Recording {
                 let raw = Raw::create(&root, &title, capture.rate, capture.channels)?;
                 let path = raw.path();
                 Session::new(raw, capture, clock)?
-                    .run(receiver, open)
+                    .run(receiver, wait, open)
                     .map_err(|error| {
                         format!("{error} Check the partial recording at {}", path.display())
                     })
@@ -157,6 +161,7 @@ impl Recording {
     pub fn request(&mut self, command: Command) -> Result<Snapshot, String> {
         let (send, recv) = mpsc::channel();
         let _ = self.editor.sender.send(Request::Transport(command, send));
+        self.editor.wake.unpark();
         if let Ok(status) = recv.recv() {
             return Ok(status);
         }
@@ -324,13 +329,23 @@ impl Session {
     fn at_limit(&self) -> bool {
         self.budget.remaining(self.raw.metadata()) <= u64::from(self.raw.metadata().sample_rate) * 2
     }
-    fn check_input(&mut self, probe: impl FnOnce(&Identity, u32, u16, &str) -> bool) {
-        if self.capture.is_none()
-            && let Some(device) = &self.identity
-        {
+    fn check_input(
+        &mut self,
+        probe: impl FnOnce(&Identity, u32, u16, &str) -> bool,
+    ) -> Result<(), String> {
+        if let Some(device) = &self.identity {
             let m = self.raw.metadata();
-            self.input_ready = Some(probe(device, m.sample_rate, m.channels, &self.format));
+            let available = probe(device, m.sample_rate, m.channels, &self.format);
+            if !available && self.capture.is_some() {
+                self.warning =
+                    Some("Original microphone unavailable. Reconnect it to resume.".into());
+                self.suspend()?;
+            }
+            if self.capture.is_none() {
+                self.input_ready = Some(available);
+            }
         }
+        Ok(())
     }
 
     fn refresh_budget(&mut self) -> Result<(), String> {
@@ -350,7 +365,7 @@ impl Session {
             return self.suspend();
         }
         self.drain()?;
-        if self.last_input.elapsed() > Duration::from_secs(2) {
+        if self.last_input.elapsed() >= Duration::from_secs(2) {
             self.warning =
                 Some("No samples received. Check the microphone before resuming.".into());
         }
@@ -384,9 +399,13 @@ impl Session {
     fn run(
         mut self,
         receiver: Receiver<Request>,
+        wait: crate::wake::Parker,
         mut open: impl FnMut() -> Result<Capture, String>,
     ) -> Result<(), String> {
         loop {
+            if let Some(input) = &self.capture {
+                input.wake.register(&wait);
+            }
             self.tick()?;
             if self.at_limit() {
                 let status = self.finish_at_limit()?;
@@ -398,14 +417,20 @@ impl Session {
                 }
                 return Ok(());
             }
-            // With the stream closed there is no audio to drain. Sleep until a
-            // transport command, device notification or edit arrives.
-            let request = if self.capture.is_none() {
-                receiver.recv().map_err(|_| RecvTimeoutError::Disconnected)
-            } else {
-                receiver.recv_timeout(Duration::from_millis(5))
-            };
-            let (command, reply) = match request {
+            // A notification arriving between try_recv and park leaves a token.
+            // Only safety deadlines can wake an idle stream without an event.
+            let (command, reply) = match receiver.try_recv() {
+                Err(TryRecvError::Empty) => {
+                    if self.capture.is_some() {
+                        let deadline = (self.checked + Duration::from_secs(1))
+                            .min(self.last_flush + Duration::from_secs(1))
+                            .min(self.last_input + Duration::from_secs(2));
+                        wait.park_deadline(deadline);
+                    } else {
+                        wait.park();
+                    }
+                    continue;
+                }
                 Ok(Request::Transport(command, reply)) => (command, reply),
                 Ok(Request::Edit {
                     sequence,
@@ -427,15 +452,15 @@ impl Session {
                     }
                     continue;
                 }
-                Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => {
+
+                Err(TryRecvError::Disconnected) => {
                     self.suspend()?;
                     return self.raw.finish().map(|_| ());
                 }
             };
             match command {
                 Command::Pause => self.suspend()?,
-                Command::CheckInput => self.check_input(Identity::available),
+                Command::CheckInput => self.check_input(Identity::available)?,
                 Command::Resume if self.capture.is_none() => match self.refresh_budget() {
                     Err(error) => self.warning = Some(error),
                     Ok(()) if self.at_limit() => {
@@ -469,7 +494,9 @@ mod tests {
         let capture = Capture::synthetic(48000, 2, &[0.5; 640], 640, false);
         let cursor = capture.cursor.clone();
         let (sender, receiver) = mpsc::channel();
+        let (wait, wake) = crate::wake::pair();
         let editor = Editor {
+            wake,
             sender,
             clock: Arc::default(),
         };
@@ -488,7 +515,7 @@ mod tests {
         cursor.store(320, Ordering::Release);
         let (tx, rx) = mpsc::channel();
         editor.sender.send(Request::Transport(Stop, tx)).unwrap();
-        session.run(receiver, || unreachable!()).unwrap();
+        session.run(receiver, wait, || unreachable!()).unwrap();
         let stopped = rx.recv().unwrap();
         assert_eq!(stopped.frames - stopped.discarded_frames, 140);
         assert_eq!(stopped.takes.confirmed()[1].start, 280);
@@ -573,7 +600,9 @@ mod tests {
         let (send, recv) = mpsc::channel();
         let (tx, rx) = mpsc::channel();
         send.send(Request::Transport(Status, tx)).unwrap();
-        session.run(recv, || unreachable!()).unwrap();
+        session
+            .run(recv, crate::wake::pair().0, || unreachable!())
+            .unwrap();
         let status = rx.recv().unwrap();
         assert_eq!(status.phase, Phase::Stopped);
         assert_eq!(status.frames, 10);
@@ -582,7 +611,7 @@ mod tests {
         assert!(matches!(status.export, Some(Outcome::Saved { .. })));
     }
     #[test]
-    fn paused_input_changes_only_on_explicit_checks_and_never_resumes_itself() {
+    fn device_events_suspend_only_on_loss_and_never_auto_resume() {
         let root = tempfile::tempdir().unwrap();
         let raw = Raw::create(root.path(), "Events", 48000, 1).unwrap();
         let mut input = Capture::synthetic(48000, 1, &[0.1; 2], 8, false);
@@ -591,24 +620,39 @@ mod tests {
             name: "Lavalier".into(),
         });
         let mut session = Session::new(raw, input, Arc::default()).unwrap();
-        session.check_input(|_, _, _, _| panic!("Do not probe an active input"));
-        session.suspend().unwrap();
-        session.check_input(|device, rate, channels, format| {
-            assert_eq!(device.id, "jack");
-            assert_eq!((rate, channels), (48000, 1));
-            assert!(!format.is_empty());
-            false
-        });
+        session.check_input(|_, _, _, _| true).unwrap();
+        assert_eq!(session.snapshot().phase, Phase::Recording);
+        session
+            .check_input(|device, rate, channels, format| {
+                assert_eq!(device.id, "jack");
+                assert_eq!((rate, channels), (48000, 1));
+                assert!(!format.is_empty());
+                false
+            })
+            .unwrap();
+        assert_eq!(session.snapshot().phase, Phase::Paused);
         session.checked = Instant::now() - Duration::from_secs(60);
         let before = session.checked;
         session.tick().unwrap();
         assert_eq!(session.checked, before);
         assert_eq!(session.snapshot().input_ready, Some(false));
-        session.check_input(|_, _, _, _| true);
+        session.check_input(|_, _, _, _| true).unwrap();
         let status = session.snapshot();
         assert_eq!(status.input_ready, Some(true));
         assert_eq!(status.phase, Phase::Paused);
         assert_eq!(status.frames, 2);
+    }
+
+    #[test]
+    fn stalled_stream_suspends_even_without_a_device_event() {
+        let root = tempfile::tempdir().unwrap();
+        let raw = Raw::create(root.path(), "Stalled", 48000, 1).unwrap();
+        let input = Capture::synthetic(48000, 1, &[], 8, false);
+        let mut session = Session::new(raw, input, Arc::default()).unwrap();
+        session.last_input = Instant::now() - Duration::from_secs(2);
+        session.tick().unwrap();
+        assert_eq!(session.snapshot().phase, Phase::Paused);
+        assert!(session.warning.unwrap().contains("No samples"));
     }
 
     #[test]
