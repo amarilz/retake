@@ -4,7 +4,7 @@ use hound::{WavReader, WavWriter};
 use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, serde::Deserialize, Serialize, PartialEq, Eq)]
 pub struct Join {
     pub frame: u64,
     pub retake: bool,

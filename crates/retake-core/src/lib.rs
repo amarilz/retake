@@ -4,6 +4,7 @@ pub mod input;
 pub mod library;
 pub mod meter;
 pub mod monitor;
+pub mod playback;
 pub mod raw;
 pub mod recording;
 pub mod render;

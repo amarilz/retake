@@ -23,7 +23,7 @@ pub struct Entry {
     pub issue: Option<String>,
 }
 
-fn child(root: &Path, name: &str, directory: bool) -> Result<PathBuf, String> {
+pub(crate) fn child(root: &Path, name: &str, directory: bool) -> Result<PathBuf, String> {
     let path = root.join(name);
     if Path::new(name).file_name() != Some(name.as_ref()) || name.contains(['/', '\\']) {
         return Err("Invalid session path".into());
@@ -46,7 +46,7 @@ pub fn folder(root: &Path, name: &str) -> Result<PathBuf, String> {
     child(root, name, true)
 }
 
-fn validate_audio(path: &Path, m: &Metadata, frames: u64) -> Result<(), String> {
+pub(crate) fn validate_audio(path: &Path, m: &Metadata, frames: u64) -> Result<(), String> {
     let check = || -> Result<(), Box<dyn std::error::Error>> {
         let file = fs::File::open(path)?;
         let bytes = file.metadata()?.len();
@@ -109,7 +109,7 @@ fn validate(m: &Metadata) -> Result<(), String> {
     Ok(())
 }
 
-fn load(dir: &Path) -> Result<(Value, Metadata), String> {
+pub(crate) fn load(dir: &Path) -> Result<(Value, Metadata), String> {
     let path = child(dir, "session.json", false)?;
     let data: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
