@@ -26,20 +26,14 @@ type Queued = {
 // boundaries and the playhead. A pending IPC read may outlive a seek.
 export class Playback {
 	private context?: AudioContext;
-	private gain?: GainNode;
 	private queue: Queued[] = [];
 	private generation = 0;
 	private cursor = 0;
-	private level = 0.8;
 	constructor(
 		readonly id: number,
 		readonly info: TrackInfo,
 		private fail: (message: string) => void,
 	) {}
-	set volume(value: number) {
-		this.level = value;
-		if (this.gain) this.gain.gain.value = value;
-	}
 	get position() {
 		const now = this.context?.currentTime ?? 0;
 		let frame = this.cursor;
@@ -75,15 +69,8 @@ export class Playback {
 		const generation = this.generation;
 		const { channels, rate } = this.info;
 		try {
-			if (!this.context) {
-				this.context = new AudioContext();
-				this.gain = this.context.createGain();
-				this.gain.connect(this.context.destination);
-				this.gain.gain.value = this.level;
-			}
+			this.context ??= new AudioContext();
 			const context = this.context;
-			const gain = this.gain;
-			if (!gain) throw new Error("Audio output unavailable");
 			await context.resume();
 			let next = start;
 			let when = 0;
@@ -105,7 +92,7 @@ export class Playback {
 				}
 				const source = context.createBufferSource();
 				source.buffer = buffer;
-				source.connect(gain);
+				source.connect(context.destination);
 				when = Math.max(when, context.currentTime + 0.01);
 				let release!: () => void;
 				const finished = new Promise<void>((resolve) => {

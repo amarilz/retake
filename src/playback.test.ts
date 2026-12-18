@@ -4,7 +4,7 @@ import { Playback } from "./playback";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
-const gain = { connect: vi.fn(), gain: { value: 0 } };
+const destination = {};
 class Source {
 	buffer?: { getChannelData: (n: number) => Float32Array };
 	start = vi.fn();
@@ -21,9 +21,7 @@ class Context {
 	}
 	resume() {}
 	close() {}
-	createGain() {
-		return gain;
-	}
+	destination = destination;
 	createBufferSource() {
 		const s = new Source();
 		sources.push(s);
@@ -45,7 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("schedules bounded stereo chunks, adjusts volume and cancels queued playback", async () => {
+it("schedules bounded stereo chunks, routes directly to the output and cancels queued playback", async () => {
 	const p = new Playback(1, info, vi.fn());
 	const done = vi.fn();
 	const playing = p.play(0, 40, done);
@@ -54,8 +52,8 @@ it("schedules bounded stereo chunks, adjusts volume and cancels queued playback"
 	expect(sources[0].buffer?.getChannelData(1)).toEqual(
 		new Float32Array([-1, -0.5]),
 	);
-	p.volume = 0.3;
-	expect(gain.gain.value).toBe(0.3);
+	for (const source of sources)
+		expect(source.connect).toHaveBeenCalledWith(destination);
 	time = 0.77;
 	expect(p.pause()).toBe(3);
 	await playing;

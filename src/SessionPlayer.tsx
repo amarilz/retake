@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Pause, Play, Volume2 } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Playback, type TrackInfo } from "./playback";
 import { clock } from "./preview";
@@ -12,7 +12,6 @@ export function SessionPlayer({
 	hasClean: boolean;
 }) {
 	const [clean, setClean] = useState(hasClean);
-	const [volume, setVolume] = useState(0.8);
 	return (
 		<section aria-label="Session player" className="player">
 			<div className="flex gap-2 items-center">
@@ -31,38 +30,13 @@ export function SessionPlayer({
 				>
 					Clean
 				</button>
-				<label className="ml-auto flex gap-2 items-center">
-					<Volume2 size={16} />
-					<input
-						type="range"
-						min="0"
-						max="1"
-						step="0.01"
-						value={volume}
-						aria-label="Volume"
-						onChange={(e) => setVolume(e.target.valueAsNumber)}
-					/>
-				</label>
 			</div>
-			<Transport
-				key={clean ? "clean" : "raw"}
-				folder={folder}
-				clean={clean}
-				volume={volume}
-			/>
+			<Transport key={clean ? "clean" : "raw"} folder={folder} clean={clean} />
 		</section>
 	);
 }
 
-function Transport({
-	folder,
-	clean,
-	volume,
-}: {
-	folder: string;
-	clean: boolean;
-	volume: number;
-}) {
+function Transport({ folder, clean }: { folder: string; clean: boolean }) {
 	const [player, setPlayer] = useState<Playback>();
 	const [error, setError] = useState("");
 	const [playing, setPlaying] = useState(false);
@@ -90,9 +64,6 @@ function Transport({
 			track?.dispose();
 		};
 	}, [folder, clean]);
-	useEffect(() => {
-		if (player) player.volume = volume;
-	}, [player, volume]);
 	useEffect(() => {
 		if (!player || !playing) return;
 		const timer = setInterval(() => setPosition(player.position), 60);

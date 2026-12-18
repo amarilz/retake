@@ -16,7 +16,6 @@ const audio = vi.hoisted(() => ({
 	play: vi.fn(),
 	pause: vi.fn(() => 123),
 	dispose: vi.fn(),
-	volume: 0,
 }));
 vi.mock("./playback", () => ({
 	Playback: class {
@@ -27,9 +26,6 @@ vi.mock("./playback", () => ({
 		play = audio.play;
 		pause = audio.pause;
 		dispose = audio.dispose;
-		set volume(value: number) {
-			audio.volume = value;
-		}
 	},
 }));
 const call = vi.mocked(invoke);
@@ -49,10 +45,7 @@ it("switches tracks, seeks, pauses and releases the active player", async () => 
 		folder: "Reading",
 		clean: true,
 	});
-	fireEvent.change(screen.getByLabelText("Volume"), {
-		target: { value: "0.25" },
-	});
-	expect(audio.volume).toBe(0.25);
+	expect(screen.queryByLabelText("Volume")).toBeNull();
 	click("Play audio");
 	fireEvent.change(screen.getByLabelText("Seek"), {
 		target: { value: "2500" },
