@@ -83,61 +83,87 @@ async function withJoins() {
 		{
 			...info,
 			joins: [
-				{ start: 0, frame: 100, end: 400, retake: true, pause: false },
-				{ start: 1700, frame: 2000, end: 2300, retake: false, pause: true },
-				{ start: 4500, frame: 4800, end: 5000, retake: true, pause: true },
+				{
+					start: 0,
+					frame: 100,
+					end: 400,
+					retake: true,
+					pause: false,
+					removed: 420,
+				},
+				{
+					start: 1700,
+					frame: 2000,
+					end: 2300,
+					retake: false,
+					pause: true,
+					removed: 0,
+				},
+				{
+					start: 4500,
+					frame: 4800,
+					end: 5000,
+					retake: true,
+					pause: true,
+					removed: 100,
+				},
 			],
 		},
 	]);
 	render(<SessionPlayer folder="Reading" hasClean />);
-	await screen.findByText("Join 1 of 3");
+	await screen.findByRole("button", { name: "Review" });
 }
 function finish() {
 	act(() => {
 		audio.play.mock.calls.at(-1)?.[2]();
 	});
 }
-it("plays one clipped preview per navigation and labels both reasons", async () => {
+it("starts from one Review button and navigates to joins without counting skipped clips", async () => {
 	await withJoins();
+	expect(screen.queryByText("Play Join")).toBeNull();
+	expect(screen.queryByText("Review All")).toBeNull();
+	expect(screen.queryByText("Previous")).toBeNull();
+	click("Review");
 	expect(screen.getByText("Previous").hasAttribute("disabled")).toBe(true);
-	click("Play Join");
+	expect(screen.getByText("· 4.2 s removed")).toBeTruthy();
 	expect(audio.play).toHaveBeenLastCalledWith(0, 400, expect.any(Function));
-	finish();
-	expect(audio.play).toHaveBeenCalledOnce();
-	expect(screen.getByLabelText("Play audio")).toBeTruthy();
 	click("Next");
 	expect(screen.getByText("Pause")).toBeTruthy();
-	expect(screen.queryByText("Retake")).toBeNull();
+	expect(screen.queryByText(/removed/)).toBeNull();
+	expect(screen.getByText("0 reviewed · 0%")).toBeTruthy();
 	click("Next");
 	expect(screen.getByText("Next").hasAttribute("disabled")).toBe(true);
-	expect(screen.getByText("Retake")).toBeTruthy();
-	expect(screen.getByText("Pause")).toBeTruthy();
+	expect(screen.getByText("Retake + Pause")).toBeTruthy();
 	click("Previous");
 	expect(audio.play).toHaveBeenLastCalledWith(1700, 2300, expect.any(Function));
+	click("Join 1 · 00:00:01");
+	finish();
+	expect(screen.getByText("1 reviewed · 33%")).toBeTruthy();
+	expect(
+		screen.getByRole("button", { name: /Join 1 .* Reviewed/ }),
+	).toBeTruthy();
 });
 it("reviews every join in order then returns to normal playback", async () => {
 	await withJoins();
-	click("Next");
-	click("Review All");
+	click("Review");
 	expect(screen.getByText("Join 1 of 3")).toBeTruthy();
 	finish();
 	finish();
 	expect(screen.getByText("Join 3 of 3")).toBeTruthy();
 	finish();
-	expect(
-		audio.play.mock.calls.slice(1).map((args) => args.slice(0, 2)),
-	).toEqual([
+	expect(audio.play.mock.calls.map((args) => args.slice(0, 2))).toEqual([
 		[0, 400],
 		[1700, 2300],
 		[4500, 5000],
 	]);
 	expect(screen.queryByText("Stop Review")).toBeNull();
+	expect(screen.getByText("3 of 3 joins reviewed")).toBeTruthy();
 	click("Play audio");
 	expect(audio.play).toHaveBeenLastCalledWith(0, 5000, expect.any(Function));
 });
 it("pauses and resumes within review bounds and stops on request", async () => {
 	await withJoins();
-	click("Review All");
+	click("Review");
 	click("Pause audio");
 	click("Play audio");
 	expect(audio.play).toHaveBeenLastCalledWith(123, 400, expect.any(Function));
@@ -150,6 +176,7 @@ it("pauses and resumes within review bounds and stops on request", async () => {
 it("hides preview controls when the Clean render has no joins", async () => {
 	render(<SessionPlayer folder="Unedited" hasClean />);
 	await screen.findByText("No joins to review");
+	expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
 	expect(screen.queryByText("Review All")).toBeNull();
 });
 

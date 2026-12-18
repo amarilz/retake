@@ -8,6 +8,7 @@ export type Join = {
 	frame: number;
 	pause: boolean;
 	retake: boolean;
+	removed: number;
 };
 export type TrackInfo = {
 	frames: number;
