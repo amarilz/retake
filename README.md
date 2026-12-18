@@ -28,7 +28,7 @@ The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri
 
 ## Desktop app on macOS
 
-Milestone 8 adds RAW and Clean playback with join review in **Sessions**. **Try Controls** simulates recording without opening the microphone. Settings are planned for milestone 9.
+**Try Controls** simulates recording without opening the microphone. Settings are planned for milestone 9.
 
 Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
 
