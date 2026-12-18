@@ -37,7 +37,8 @@ fn display_name(id: &str, name: &str) -> String {
 /// `front`, ...) and adds PCMs that are not microphones. Show the PipeWire or
 /// PulseAudio `default` PCM, which follows the system sound settings and
 /// reaches Bluetooth inputs, plus one format-converting `plughw` entry per
-/// card. Hidden ids stay openable, so saved selections keep working.
+/// card. A saved selection of a hidden id shows as unavailable until the
+/// user picks a listed input.
 mod linux {
     pub const SYSTEM_INPUT: &str = "Input selected in system sound settings";
 
