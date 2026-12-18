@@ -3,6 +3,11 @@
 # with SHA-256 checksums to target/release/linux.
 set -euo pipefail
 
+command -v npm >/dev/null || {
+  echo "npm not found in PATH. Install Node.js and npm, or add your Node.js bin directory to PATH." >&2
+  exit 1
+}
+
 CI=true npm run tauri -- build --bundles deb,appimage
 
 version=$(tr -d '[:space:]' < VERSION)

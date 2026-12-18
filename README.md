@@ -96,7 +96,7 @@ open target/release/bundle/macos/Retake.app
 On Ubuntu or Debian x86_64, after `npm ci`, build and verify the Debian package and AppImage.
 
 ```sh
-bash scripts/build-linux.sh
+./scripts/build-linux.sh
 ```
 
 The packages and their checksums are in `target/release/linux/`.
