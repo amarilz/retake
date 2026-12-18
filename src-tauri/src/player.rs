@@ -53,10 +53,11 @@ pub async fn open_track<R: tauri::Runtime>(
     folder: String,
     clean: bool,
 ) -> Result<(u64, TrackInfo), String> {
-    let root = crate::audio::recording_root(&app)?;
+    let prefs = crate::settings::load_preferences(app.clone())?;
+    let root = crate::settings::root(&app, &prefs)?;
     let id = app.state::<Player>().lock()?.begin();
     tauri::async_runtime::spawn_blocking(move || {
-        let track = Track::open(&root, &folder, clean, 3)?;
+        let track = Track::open(&root, &folder, clean, prefs.radius_seconds)?;
         let info = track.info.clone();
         app.state::<Player>().lock()?.install(id, track)?;
         Ok((id, info))

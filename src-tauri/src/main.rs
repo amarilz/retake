@@ -5,6 +5,7 @@ mod audio;
 mod menu;
 mod player;
 mod recovery;
+mod settings;
 use retake_core::RecorderState;
 use tauri::Manager;
 
@@ -24,6 +25,9 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
         })
         .invoke_handler(tauri::generate_handler![
             recorder_state,
+            settings::load_preferences,
+            settings::save_preferences,
+            settings::choose_recording_folder,
             audio::list_inputs,
             audio::list_sessions,
             player::open_track,

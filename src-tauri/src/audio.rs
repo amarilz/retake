@@ -1,4 +1,5 @@
 use crate::recovery::{Recovery, complete};
+use crate::settings;
 use retake_core::export::Outcome;
 use retake_core::recording::{Command, Editor, Recording, Snapshot};
 use retake_core::takes::Edit;
@@ -58,7 +59,13 @@ impl Audio {
         Ok(())
     }
 
-    fn open(&self, generation: u64, id: String, test: bool) -> Result<(), String> {
+    fn open(
+        &self,
+        generation: u64,
+        id: String,
+        test: bool,
+        format: input::InputFormat,
+    ) -> Result<(), String> {
         let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
         if state.generation != generation {
             return Err("Microphone request cancelled".into());
@@ -66,7 +73,7 @@ impl Audio {
         if state.monitor.is_some() || state.recording.is_some() {
             return Err("Microphone already active".into());
         }
-        state.monitor = Some(Monitor::start(id, test)?);
+        state.monitor = Some(Monitor::start_with(id, test, format)?);
         Ok(())
     }
 }
@@ -102,13 +109,23 @@ pub async fn list_inputs() -> Result<Vec<Input>, String> {
 }
 
 #[tauri::command]
-pub async fn start_monitor(audio: State<'_, Audio>, id: String, test: bool) -> Result<(), String> {
+pub async fn start_monitor<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    audio: State<'_, Audio>,
+    id: String,
+    test: bool,
+) -> Result<(), String> {
     let generation = audio.0.lock().map_err(|_| "Audio unavailable")?.generation;
     #[cfg(target_os = "macos")]
     tauri::async_runtime::spawn_blocking(permission)
         .await
         .map_err(|e| e.to_string())??;
-    audio.open(generation, id, test)
+    audio.open(
+        generation,
+        id,
+        test,
+        (&settings::load_preferences(app)?).into(),
+    )
 }
 
 #[tauri::command]
@@ -191,7 +208,8 @@ pub async fn start_recording<R: tauri::Runtime>(
         .await
         .map_err(|e| e.to_string())??;
     tauri::async_runtime::spawn_blocking(move || {
-        let root = recording_root(&app)?;
+        let prefs = settings::load_preferences(app.clone())?;
+        let root = settings::root(&app, &prefs)?;
         let audio = app.state::<Audio>();
         {
             let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
@@ -202,7 +220,7 @@ pub async fn start_recording<R: tauri::Runtime>(
                 return Err("Microphone already active".into());
             }
             audio.1.set(ACTIVE);
-            match Recording::start(root, title, id) {
+            match Recording::start_with(root, title, id, &prefs) {
                 Ok(worker) => {
                     *audio.2.lock().map_err(|_| "Edit queue unavailable")? =
                         Some(worker.editor.clone());
@@ -287,11 +305,7 @@ pub async fn export_command<R: tauri::Runtime>(
 pub(crate) fn recording_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<std::path::PathBuf, String> {
-    Ok(app
-        .path()
-        .audio_dir()
-        .map_err(|e| e.to_string())?
-        .join("Retake Studio"))
+    settings::root(app, &settings::load_preferences(app.clone())?)
 }
 
 #[tauri::command]
@@ -407,7 +421,15 @@ mod tests {
         audio.reset().unwrap();
         assert_eq!(
             audio
-                .open(pending, "unavailable".into(), false)
+                .open(
+                    pending,
+                    "unavailable".into(),
+                    false,
+                    input::InputFormat {
+                        rate: 48000,
+                        channels: 1
+                    }
+                )
                 .unwrap_err(),
             "Microphone request cancelled"
         );

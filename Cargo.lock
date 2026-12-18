@@ -2509,6 +2509,7 @@ dependencies = [
  "retake-core",
  "tauri",
  "tauri-build",
+ "tempfile",
 ]
 
 [[package]]
