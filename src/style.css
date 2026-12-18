@@ -578,3 +578,38 @@ dialog p {
 	color: var(--green);
 	border-color: #33594b;
 }
+
+.player {
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+	display: grid;
+	gap: 14px;
+}
+.player [aria-pressed="true"],
+.library [aria-expanded="true"] {
+	color: var(--green);
+	border-color: #33594b;
+	background: #19362c;
+}
+.player input[type="range"] {
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+	width: 100%;
+	accent-color: var(--green);
+	cursor: pointer;
+}
+.player label {
+	width: min(35%, 155px);
+}
+.transport {
+	display: grid;
+	align-items: center;
+	grid-template-columns: auto auto minmax(0, 1fr) auto;
+	gap: 10px;
+	font:
+		13px ui-monospace,
+		Menlo,
+		monospace;
+}

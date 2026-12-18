@@ -3,12 +3,14 @@ import {
 	ArrowLeft,
 	Download,
 	FolderOpen,
+	Headphones,
 	Pencil,
 	RefreshCw,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExportResult } from "./ExportResult";
 import { clock } from "./preview";
+import { SessionPlayer } from "./SessionPlayer";
 import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
 type Entry = {
@@ -34,6 +36,7 @@ export function Sessions({
 	back: () => void;
 	onBusy?: (busy: boolean) => void;
 }) {
+	const [listening, setListening] = useState("");
 	const [entries, setEntries] = useState<Entry[]>([]);
 
 	const [loading, setLoading] = useState(true);
@@ -83,6 +86,7 @@ export function Sessions({
 		setError("");
 		try {
 			if (action === "export") {
+				setListening("");
 				setExportFolder(folder);
 				setOutcome(null);
 				setEditing("");
@@ -118,6 +122,7 @@ export function Sessions({
 						setEditing("");
 						setOutcome(null);
 						setExportFolder("");
+						setListening("");
 						setLoading(true);
 					}}
 				>
@@ -166,6 +171,19 @@ export function Sessions({
 								</div>
 							)}
 							<div className="flex flex-wrap gap-2">
+								{row.created_at && row.status !== "Interrupted" && (
+									<button
+										type="button"
+										aria-expanded={listening === row.folder}
+										disabled={busy}
+										onClick={() =>
+											setListening(listening === row.folder ? "" : row.folder)
+										}
+									>
+										<Headphones size={15} />
+										{listening === row.folder ? "Close Player" : "Player"}
+									</button>
+								)}
 								<button
 									type="button"
 									disabled={busy}
@@ -198,6 +216,12 @@ export function Sessions({
 								</button>
 							</div>
 						</div>
+						{listening === row.folder && (
+							<SessionPlayer
+								folder={row.folder}
+								hasClean={row.status === "Ready"}
+							/>
+						)}
 						{exportFolder === row.folder && (
 							<div className="mt-3">
 								{busy && !outcome && <p role="status">Exporting…</p>}
