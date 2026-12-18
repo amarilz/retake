@@ -11,8 +11,4 @@
 - Before committing each feature, run the relevant automated tests and formatting, lint, and type checks. Fix failures and report any checks that could not run. Distinguish automated coverage from hardware validation.
 - Commit each verified feature separately with its tests and related documentation, without waiting for another request. Review the staged diff and exclude unrelated changes. Do not batch several features into a milestone commit.
 - Work and commit directly on develop. Leave pull requests and merges into main to the user.
-
-## Project references
-
-- Follow [the product specification](docs/SPECIFICATION.md) for user-visible behavior, [the architecture](docs/ARCHITECTURE.md) for implementation boundaries and [the roadmap](docs/ROADMAP.md) for delivery order.
-- Keep the README current with verified build, run and usage instructions as features land.
+- Keep the README current with verified setup, run, test and build instructions.

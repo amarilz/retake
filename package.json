@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "test:all": "npm test && cargo test --locked --workspace && npm run test:long",
+    "test:long": "cargo test --release --locked -p retake-core --lib two_hour_recording -- --ignored --nocapture",
     "tauri": "tauri",
     "lint": "biome check src vite.config.ts"
   },
