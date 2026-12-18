@@ -309,6 +309,47 @@ pub async fn list_sessions<R: tauri::Runtime>(
         .map_err(|e| e.to_string())?
 }
 
+#[cfg(target_os = "macos")]
+fn move_to_trash(dir: &std::path::Path) -> Result<(), String> {
+    use objc2_foundation::{NSFileManager, NSURL};
+    let url = NSURL::from_directory_path(dir).ok_or("Invalid folder path")?;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(|e| format!("Cannot move session to Trash: {e}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn move_to_trash(_: &std::path::Path) -> Result<(), String> {
+    Err("Moving sessions to Trash requires macOS.".into())
+}
+
+#[tauri::command]
+pub async fn delete_session<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    folder: String,
+    id: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = recording_root(&app)?;
+        let audio = app.state::<Audio>();
+        let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
+        if state.recording.is_some() {
+            return Err("Recording in progress".into());
+        }
+        retake_core::library::trash_session(&root, &folder, &id, move_to_trash)?;
+        if state
+            .recovery
+            .as_ref()
+            .is_some_and(|job| job.belongs_to(&root.join(folder)))
+        {
+            state.recovery = None;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn session_command<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

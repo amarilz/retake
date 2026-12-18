@@ -183,3 +183,41 @@ fn reexport_preserves_a_legacy_session_with_disabled_fades() {
     assert_eq!(wav.duration(), 1000);
     assert!(wav.samples::<i32>().all(|sample| sample.unwrap() > 0));
 }
+
+#[test]
+fn trash_moves_only_the_confirmed_session_and_preserves_files_on_failure() {
+    use retake_core::library::trash_session;
+    let root = tempfile::tempdir().unwrap();
+    let trash = tempfile::tempdir().unwrap();
+    let mut raw = Raw::create(root.path(), "First", 48000, 1).unwrap();
+    raw.append(&[0.2; 300]).unwrap();
+    raw.flush().unwrap();
+    let entry = scan(root.path()).unwrap().remove(0);
+    let id = entry.id.unwrap();
+    let name = &entry.folder;
+    let refuse = |_: &std::path::Path| panic!("Unexpected trash request");
+    assert!(trash_session(root.path(), name, &id, refuse).is_err());
+    let path = raw.path();
+    raw.finish().unwrap();
+    let other = root.path().join("unrelated");
+    fs::create_dir(&other).unwrap();
+    assert!(trash_session(root.path(), "unrelated", &id, refuse).is_err());
+    assert!(trash_session(root.path(), "../outside", &id, refuse).is_err());
+    assert!(trash_session(root.path(), name, "stale", refuse).is_err());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(path.parent().unwrap(), root.path().join("alias")).unwrap();
+        assert!(trash_session(root.path(), "alias", &id, refuse).is_err());
+    }
+    assert!(trash_session(root.path(), name, &id, |_| Err("Trash unavailable".into())).is_err());
+    assert!(path.exists());
+    let dest = trash.path().join(name);
+    trash_session(root.path(), name, &id, |dir| {
+        fs::rename(dir, &dest).map_err(|e| e.to_string())
+    })
+    .unwrap();
+    assert!(dest.join("session.json").exists());
+    assert!(dest.join(path.file_name().unwrap()).exists());
+    assert!(!path.exists());
+    assert!(other.exists());
+}

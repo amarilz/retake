@@ -22,6 +22,8 @@ Choose a microphone. **Test Microphone** shows live levels for three seconds, th
 
 There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/Retake`. Open **Sessions** to review joins or export again. Each join preview includes up to three seconds on each side. The speed slider adjusts RAW and Clean playback from 0.1× to 2× in 0.1× steps. It starts at 1×. Playback preserves voice pitch and leaves the WAV files unchanged.
 
+In **Sessions**, choose **Delete** and confirm **Move to Trash** to move the entire session folder to the macOS Trash. Copies exported elsewhere stay in place. To restore a session, put its folder back in the recording directory and select **Refresh**.
+
 ## Tests
 
 After `npm ci`, run all automated tests, including the accelerated two-hour recording test. Allow at least 2.1 GB of temporary space for audio.

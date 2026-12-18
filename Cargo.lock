@@ -2507,6 +2507,7 @@ version = "1.0.0"
 dependencies = [
  "block2",
  "objc2-av-foundation",
+ "objc2-foundation",
  "retake-core",
  "tauri",
  "tauri-build",

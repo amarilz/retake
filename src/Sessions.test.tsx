@@ -13,6 +13,7 @@ import { Sessions } from "./Sessions";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const row = {
+	id: "session-1",
 	folder: "copied",
 	title: "Episode",
 	created_at: "2026-12-17T17:00:00Z",
@@ -26,6 +27,9 @@ function click(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
 }
 beforeEach(() => {
+	HTMLDialogElement.prototype.showModal = function () {
+		this.open = true;
+	};
 	call.mockReset();
 });
 afterEach(cleanup);
@@ -154,4 +158,50 @@ it("offers recovery once and refreshes the finalized session", async () => {
 	});
 	expect(screen.queryByText("Recover Session")).toBeNull();
 	expect(screen.getByText(/Restored-clean.wav/)).toBeTruthy();
+});
+
+it("requires confirmation and removes only the chosen folder even with duplicate titles", async () => {
+	const deleted = vi.fn();
+	call
+		.mockResolvedValueOnce([row, { ...row, folder: "other" }])
+		.mockResolvedValueOnce(undefined);
+	render(<Sessions back={() => {}} onDeleted={deleted} />);
+	const first = (await screen.findAllByRole("article"))[0];
+	const request = () =>
+		fireEvent.click(within(first).getByRole("button", { name: "Delete" }));
+	request();
+	expect(screen.getByRole("dialog").textContent).toContain("copied");
+	click("Cancel");
+	expect(call).toHaveBeenCalledTimes(1);
+	request();
+	fireEvent(
+		screen.getByRole("dialog"),
+		new Event("cancel", { cancelable: true }),
+	);
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(call).toHaveBeenCalledTimes(1);
+	request();
+	click("Move to Trash");
+	await screen.findByRole("article");
+	expect(first.isConnected).toBe(false);
+	expect(call).toHaveBeenCalledWith("delete_session", {
+		folder: row.folder,
+		id: row.id,
+	});
+	expect(deleted).toHaveBeenCalledWith(row.folder);
+});
+
+it("keeps the session visible if Trash fails and supports retry", async () => {
+	call
+		.mockResolvedValueOnce([row])
+		.mockRejectedValueOnce("Session is in use")
+		.mockResolvedValueOnce(undefined);
+	render(<Sessions back={() => {}} />);
+	await screen.findByText("Delete");
+	click("Delete");
+	click("Move to Trash");
+	await screen.findByText("Session is in use");
+	click("Delete");
+	click("Move to Trash");
+	await screen.findByText("No sessions yet");
 });

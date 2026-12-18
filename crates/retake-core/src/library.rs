@@ -12,6 +12,7 @@ use std::{
 
 #[derive(Serialize, Debug)]
 pub struct Entry {
+    pub id: Option<String>,
     pub folder: String,
     pub title: String,
     pub created_at: Option<String>,
@@ -158,6 +159,7 @@ fn inspect(root: &Path, name: &str) -> Result<Entry, String> {
         "RAW only"
     };
     Ok(Entry {
+        id: Some(m.id),
         folder: name.into(),
         title: m.title,
         created_at: Some(m.created_at),
@@ -187,6 +189,7 @@ pub fn scan(root: &Path) -> Result<Vec<Entry>, String> {
             continue;
         };
         let entry = inspect(root, &name).unwrap_or_else(|e| Entry {
+            id: None,
             title: name.clone(),
             folder: name,
             created_at: None,
@@ -248,4 +251,23 @@ pub fn manual_export(root: &Path, name: &str) -> Result<(crate::export::Export, 
         crate::export::Export::with_saved_fade(dir.join(&m.raw_file), &m, fade as u16),
         suggested,
     ))
+}
+
+/// Keep the same exclusive RAW lock used by capture and recovery until the
+/// platform moves the confirmed session. Never remove individual files.
+pub fn trash_session(
+    root: &Path,
+    name: &str,
+    expected_id: &str,
+    move_to_trash: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let dir = folder(root, name)?;
+    let (_, metadata) = load(&dir)?;
+    if metadata.id != expected_id {
+        return Err("Session changed. Refresh the list and try again.".into());
+    }
+    let raw = fs::File::open(child(&dir, &metadata.raw_file, false)?).map_err(|e| e.to_string())?;
+    raw.try_lock()
+        .map_err(|_| "Session is in use. Stop recording before deleting it.")?;
+    move_to_trash(&dir)
 }

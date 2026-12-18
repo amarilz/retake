@@ -121,7 +121,13 @@ export function App() {
 			{raw.active ? (
 				<RecordingPanel raw={raw} />
 			) : page === "Sessions" ? (
-				<Sessions onBusy={setPageBusy} back={() => setPage("Recorder")} />
+				<Sessions
+					onDeleted={(folder) => {
+						if (recorded?.path.split("/").at(-2) === folder) raw.clearSaved();
+					}}
+					onBusy={setPageBusy}
+					back={() => setPage("Recorder")}
+				/>
 			) : page !== "Recorder" ? (
 				<Settings
 					value={preferences}

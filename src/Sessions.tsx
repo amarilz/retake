@@ -6,14 +6,16 @@ import {
 	Headphones,
 	Pencil,
 	RefreshCw,
+	Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExportResult } from "./ExportResult";
 import { SessionPlayer } from "./SessionPlayer";
 import { clock } from "./timeline";
 import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
 export type Entry = {
+	id: string | null;
 	recovered: boolean;
 	folder: string;
 	title: string;
@@ -30,11 +32,62 @@ const date = new Intl.DateTimeFormat("en", {
 	timeStyle: "short",
 });
 
+function DeleteDialog({
+	entry,
+	busy,
+	cancel,
+	confirm,
+}: {
+	entry: Entry;
+	busy: boolean;
+	cancel: () => void;
+	confirm: () => void;
+}) {
+	const ref = useRef<HTMLDialogElement>(null);
+	useEffect(() => {
+		ref.current?.showModal();
+	}, []);
+	return (
+		<dialog
+			ref={ref}
+			className="w-md wrap-anywhere"
+			aria-labelledby="delete-title"
+			aria-describedby="delete-description"
+			onCancel={(e) => {
+				e.preventDefault();
+				if (!busy) cancel();
+			}}
+		>
+			<h2 id="delete-title">Delete “{entry.title}”?</h2>
+			<p id="delete-description">
+				The entire folder <strong>{entry.folder}</strong> will move to the
+				Trash, including RAW, Clean and any other files inside. Copies saved
+				elsewhere will stay in place.
+			</p>
+			<div className="flex justify-end gap-2">
+				<button type="button" disabled={busy} onClick={cancel}>
+					Cancel
+				</button>
+				<button
+					type="button"
+					disabled={busy}
+					className="text-red-300"
+					onClick={confirm}
+				>
+					{busy ? "Moving…" : "Move to Trash"}
+				</button>
+			</div>
+		</dialog>
+	);
+}
+
 export function Sessions({
+	onDeleted,
 	back,
 	onBusy,
 }: {
 	back: () => void;
+	onDeleted?: (folder: string) => void;
 	onBusy?: (busy: boolean) => void;
 }) {
 	const [listening, setListening] = useState("");
@@ -59,6 +112,27 @@ export function Sessions({
 		} catch (e) {
 			setError(String(e));
 		} finally {
+			setBusy(false);
+		}
+	}
+	const [deleting, setDeleting] = useState<Entry | null>(null);
+	async function remove() {
+		if (!deleting?.id || busy) return;
+		const { folder, id } = deleting;
+		setBusy(true);
+		setError("");
+		try {
+			await invoke("delete_session", { folder, id });
+			setEntries((rows) => rows.filter((row) => row.folder !== folder));
+			if (exportFolder === folder) {
+				setOutcome(null);
+				setExportFolder("");
+			}
+			onDeleted?.(folder);
+		} catch (e) {
+			setError(String(e));
+		} finally {
+			setDeleting(null);
 			setBusy(false);
 		}
 	}
@@ -121,6 +195,14 @@ export function Sessions({
 	}
 	return (
 		<main className="library">
+			{deleting && (
+				<DeleteDialog
+					entry={deleting}
+					busy={busy}
+					cancel={() => setDeleting(null)}
+					confirm={remove}
+				/>
+			)}
 			<div className="flex items-center justify-between gap-3">
 				<h1>Sessions</h1>
 				<button
@@ -238,6 +320,21 @@ export function Sessions({
 									<Download size={15} />
 									Export Clean
 								</button>
+								{row.id && (
+									<button
+										type="button"
+										className="text-red-300"
+										disabled={busy}
+										onClick={() => {
+											setEditing("");
+											if (listening === row.folder) setListening("");
+											setDeleting(row);
+										}}
+									>
+										<Trash2 size={15} />
+										Delete
+									</button>
+								)}
 							</div>
 						</div>
 						{listening === row.folder && (

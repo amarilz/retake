@@ -18,6 +18,10 @@ pub fn complete(result: &Outcome) -> bool {
 }
 
 impl Recovery {
+    pub fn belongs_to(&self, dir: &Path) -> bool {
+        self.job.raw.parent() == Some(dir)
+    }
+
     pub fn new(job: Export, result: &Outcome, quit: bool) -> Self {
         Self {
             suggested: job.clean.clone(),

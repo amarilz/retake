@@ -30,6 +30,7 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             settings::choose_recording_folder,
             audio::list_inputs,
             audio::list_sessions,
+            audio::delete_session,
             player::open_track,
             player::read_track,
             player::close_track,
