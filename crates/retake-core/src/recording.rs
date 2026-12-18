@@ -587,4 +587,69 @@ mod tests {
         assert_eq!(worker.request(Status).err().unwrap(), "No input");
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
     }
+
+    #[test]
+    #[ignore = "Writes about 2 GB of temporary audio. Run in release mode."]
+    fn two_hour_recording() {
+        let root = tempfile::tempdir().unwrap();
+        let (capture, mut feed) = Capture::accelerated();
+        let mut input = Some(capture);
+        let mut worker = Recording::spawn(root.path().into(), "Long".into(), 7, move || {
+            Ok(input.take().unwrap())
+        })
+        .unwrap();
+        worker.request(Status).unwrap();
+        let samples = vec![0.125; 48000];
+        let mut timings = Vec::new();
+        for second in 1..=7200 {
+            feed(&samples);
+            let now = Instant::now();
+            if second % 60 == 59 {
+                worker.editor.submit(Edit::Checkpoint).unwrap();
+            }
+            if second % 60 == 0 {
+                worker.editor.submit(Edit::Retake).unwrap();
+            }
+            let mut s = worker.request(Status).unwrap();
+            if s.frames < second * 48000 {
+                s = worker.request(Status).unwrap();
+            }
+            timings.push(now.elapsed());
+            assert_eq!(s.phase, Phase::Recording);
+            assert_eq!(s.frames, second * 48000);
+            assert!(s.reading.meter.waveform.len() <= 600);
+        }
+        timings.sort();
+        let status = worker.request(Stop).unwrap();
+        let Some(Outcome::Saved {
+            path,
+            warning: None,
+        }) = status.export
+        else {
+            panic!("Export failed")
+        };
+        let raw = WavReader::open(&status.path).unwrap();
+        let clean = WavReader::open(path).unwrap();
+        assert_eq!(raw.duration(), 345600000);
+        assert_eq!(clean.duration(), 339840000);
+        assert_eq!(status.takes.retakes(), 120);
+        let folder = status
+            .path
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        let mut track = crate::playback::Track::open(root.path(), folder, true, 3).unwrap();
+        assert_eq!(track.info.joins.len(), 119);
+        assert_eq!(track.read(339839999, 339840000).unwrap().len(), 4);
+        eprintln!(
+            "RAW {} Clean {} frames, worker p99 {:?}, max {:?}",
+            raw.duration(),
+            clean.duration(),
+            timings[7128],
+            timings.last().unwrap()
+        );
+    }
 }

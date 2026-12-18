@@ -231,6 +231,30 @@ impl Capture {
     }
 
     #[cfg(test)]
+    pub(crate) fn accelerated() -> (Self, impl FnMut(&[f32])) {
+        let (producer, consumer) = HeapRb::new(48000).split();
+        let cursor = Arc::new(AtomicU64::new(0));
+        let fault = Arc::new(AtomicU8::new(0));
+        let mut sender = Sender {
+            producer,
+            cursor: cursor.clone(),
+            channels: 1,
+            fault: fault.clone(),
+        };
+        (
+            Self {
+                stream: None,
+                consumer,
+                cursor,
+                fault,
+                rate: 48000,
+                channels: 1,
+                format: "f32".into(),
+            },
+            move |data| sender.send(data),
+        )
+    }
+    #[cfg(test)]
     pub(crate) fn synthetic(
         rate: u32,
         channels: u16,

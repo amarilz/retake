@@ -257,4 +257,50 @@ mod tests {
         assert_eq!(data["clean"]["file"], "Show-clean-2.wav");
         assert_eq!(data["last_copy"]["file"], json!(copy));
     }
+
+    #[test]
+    fn interrupted_replacement_preserves_the_published_render() {
+        const CHILD: &str = "RETAKE_EXPORT_FIXTURE";
+        if let Some(dir) = std::env::var_os(CHILD) {
+            let dir = PathBuf::from(dir);
+            let (job, _) = crate::library::manual_export(
+                dir.parent().unwrap(),
+                dir.file_name().unwrap().to_str().unwrap(),
+            )
+            .unwrap();
+            let _ = job.publish(None, Conflict::Replace, |tmp| {
+                fs::write(tmp.path(), b"incomplete")?;
+                std::process::exit(23)
+            });
+            panic!("Expected simulated interruption")
+        }
+        let (_root, job) = fixture(false);
+        assert!(matches!(
+            job.save(None, Conflict::Ask),
+            Outcome::Saved { .. }
+        ));
+        let files = || {
+            [
+                &job.raw,
+                &job.clean,
+                &job.raw.with_file_name("session.json"),
+            ]
+            .map(|p| fs::read(p).unwrap())
+        };
+        let before = files();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "export::tests::interrupted_replacement_preserves_the_published_render",
+            ])
+            .env(CHILD, job.raw.parent().unwrap())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(23));
+        assert_eq!(files(), before);
+        assert!(matches!(
+            job.save(None, Conflict::Replace),
+            Outcome::Saved { .. }
+        ));
+    }
 }
