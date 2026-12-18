@@ -1,0 +1,94 @@
+import { invoke } from "@tauri-apps/api/core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Playback } from "./playback";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const call = vi.mocked(invoke);
+const gain = { connect: vi.fn(), gain: { value: 0 } };
+class Source {
+	buffer?: { getChannelData: (n: number) => Float32Array };
+	start = vi.fn();
+	stop = vi.fn();
+	disconnect = vi.fn();
+	connect = vi.fn();
+	onended: (() => void) | null = null;
+}
+const sources: Source[] = [];
+let time = 0;
+class Context {
+	get currentTime() {
+		return time;
+	}
+	resume() {}
+	close() {}
+	createGain() {
+		return gain;
+	}
+	createBufferSource() {
+		const s = new Source();
+		sources.push(s);
+		return s;
+	}
+	createBuffer(ch: number, n: number) {
+		const data = Array.from({ length: ch }, () => new Float32Array(n));
+		return { getChannelData: (c: number) => data[c] };
+	}
+}
+const info = { rate: 4, channels: 2, frames: 40, joins: [] };
+beforeEach(() => {
+	time = 0;
+	sources.length = 0;
+	vi.stubGlobal("AudioContext", Context);
+	call
+		.mockReset()
+		.mockResolvedValue(new Float32Array([1, -1, 0.5, -0.5]).buffer);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("schedules bounded stereo chunks, adjusts volume and cancels queued playback", async () => {
+	const p = new Playback(1, info, vi.fn());
+	const done = vi.fn();
+	const playing = p.play(0, 40, done);
+	await vi.waitFor(() => expect(sources).toHaveLength(3));
+	expect(sources[1].start).toHaveBeenCalledWith(0.51);
+	expect(sources[0].buffer?.getChannelData(1)).toEqual(
+		new Float32Array([-1, -0.5]),
+	);
+	p.volume = 0.3;
+	expect(gain.gain.value).toBe(0.3);
+	time = 0.77;
+	expect(p.pause()).toBe(3);
+	await playing;
+	expect(call).toHaveBeenCalledTimes(3);
+	expect(sources.every((s) => s.stop.mock.calls.length === 1)).toBe(true);
+	expect(done).not.toHaveBeenCalled();
+});
+it("ignores stale reads after seeking and finishes only at the requested frame", async () => {
+	let release!: (v: ArrayBuffer) => void;
+	call.mockImplementationOnce(
+		() =>
+			new Promise<ArrayBuffer>((resolve) => {
+				release = resolve;
+			}),
+	);
+	const p = new Playback(8, info, vi.fn());
+	const done = vi.fn();
+	const old = p.play(0, 4, done);
+	await Promise.resolve();
+	await p.play(12, 14, done);
+	release(new ArrayBuffer(16));
+	await old;
+	expect(sources).toHaveLength(1);
+	expect(done).not.toHaveBeenCalled();
+	sources[0].onended?.();
+	expect(done).toHaveBeenCalledOnce();
+	expect(p.position).toBe(14);
+	p.dispose();
+	expect(call).toHaveBeenLastCalledWith("close_track", { id: 8 });
+});
+it("stops and reports failed reads", async () => {
+	call.mockRejectedValueOnce("Missing WAV");
+	const fail = vi.fn();
+	await new Playback(1, info, fail).play(0, 40, vi.fn());
+	expect(fail).toHaveBeenCalledWith("Missing WAV");
+});
