@@ -7,9 +7,9 @@ import {
 	Square,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { blockTime, clock } from "../shared/timeline";
 import { JoinWaveform } from "./JoinWaveform";
 import type { Playback } from "./playback";
-import { blockTime, clock } from "./timeline";
 
 export function JoinReview({
 	player,

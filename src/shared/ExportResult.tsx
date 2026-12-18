@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ExportAction, Outcome } from "./useRecording";
+import type { ExportAction, Outcome } from "../recorder/useRecording";
 
 export function ExportResult({
 	result,

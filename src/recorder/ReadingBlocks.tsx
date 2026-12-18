@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { blockTime, type Timeline } from "./timeline";
+import { blockTime, type Timeline } from "../shared/timeline";
 
 export function ReadingBlocks({
 	session,

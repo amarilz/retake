@@ -26,7 +26,3 @@ out=target/release/linux
 rm -rf "$out"
 mkdir -p "$out"
 cp "$package" "$image" "$out/"
-cd "$out"
-for artifact in *.deb *.AppImage; do
-  sha256sum "$artifact" > "$artifact.sha256"
-done

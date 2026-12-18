@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { render, within } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { emptyTimeline } from "../shared/timeline";
 import { ReadingBlocks } from "./ReadingBlocks";
-import { emptyTimeline } from "./timeline";
 
 it("keeps the most recent checkpoints numbered and resets the current block after a retake", () => {
 	const session = {

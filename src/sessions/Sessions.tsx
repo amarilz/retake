@@ -9,11 +9,15 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ExportResult } from "./ExportResult";
+import { type WavFormat, wavLabel } from "../recorder/useMicrophone";
+import {
+	type ExportAction,
+	type Outcome,
+	resolveExport,
+} from "../recorder/useRecording";
+import { ExportResult } from "../shared/ExportResult";
+import { clock } from "../shared/timeline";
 import { SessionPlayer } from "./SessionPlayer";
-import { clock } from "./timeline";
-import { type WavFormat, wavLabel } from "./useMicrophone";
-import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
 export type Entry = {
 	wav: WavFormat | null;

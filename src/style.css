@@ -38,6 +38,13 @@ header strong {
 	font-size: 16px;
 	letter-spacing: -0.4px;
 }
+/* Share the text baseline between the name and the smaller version,
+   whatever the fallback font's metrics. */
+header strong span {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
 button,
 input {
 	border-radius: 8px;

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import type { Timeline } from "./timeline";
+import type { Timeline } from "../shared/timeline";
 
 import type { Reading } from "./useMicrophone";
 

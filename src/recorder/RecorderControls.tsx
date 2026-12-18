@@ -10,14 +10,14 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useContext } from "react";
-import { ShortcutContext } from "./shortcuts";
+import { ShortcutContext } from "../shared/shortcuts";
 import {
 	type Action,
 	blockTime,
 	clock,
 	enabled,
 	type Timeline,
-} from "./timeline";
+} from "../shared/timeline";
 
 export function Controls({
 	session: s,

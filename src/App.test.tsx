@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import version from "../VERSION?raw";
 import { App } from "./App";
-import { defaults } from "./preferences";
+import { defaults } from "./shared/preferences";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -30,7 +30,7 @@ function backend(answers: Record<string, unknown> = {}) {
 it("waits for the desktop command before reporting readiness", async () => {
 	backend();
 	render(<App />);
-	const brand = screen.getByText("Retake", { selector: "strong" });
+	const brand = screen.getByText("Retake", { selector: "header strong span" });
 	expect(brand.querySelector("small")?.textContent).toBe(`V${version.trim()}`);
 	expect(screen.getByRole("status").textContent).toBe("Connecting…");
 	expect(invoke).toHaveBeenCalledWith("recorder_state");
