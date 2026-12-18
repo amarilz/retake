@@ -97,7 +97,8 @@ it("retimes queued chunks from the current frame and retains the review endpoint
 	const done = vi.fn();
 	p.setSpeed(2);
 	await p.play(10, 14, done);
-	expect(sources[0].playbackRate.value).toBe(2);
+	expect(sources[0].playbackRate.value).toBe(1);
+	expect(sources[0].buffer?.getChannelData(0)).toHaveLength(1);
 	expect(sources[1].start).toHaveBeenCalledWith(0.26);
 	time = 0.27;
 	expect(p.position).toBe(12);
@@ -109,7 +110,8 @@ it("retimes queued chunks from the current frame and retains the review endpoint
 		start: 12,
 		end: 14,
 	});
-	expect(sources[2].playbackRate.value).toBe(0.1);
+	expect(sources[2].playbackRate.value).toBe(1);
+	expect(sources[2].buffer?.getChannelData(0)).toHaveLength(20);
 	time = 3;
 	expect(p.position).toBe(13);
 	sources[2].onended?.();

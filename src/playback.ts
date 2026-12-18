@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import { Stretch } from "./stretch";
+
 export type Join = {
 	start: number;
 	end: number;
@@ -89,6 +91,7 @@ export class Playback {
 			this.context ??= new AudioContext();
 			const context = this.context;
 			await context.resume();
+			const stretch = new Stretch(rate, channels, this.speed);
 			let next = start;
 			let when = 0;
 			while (generation === this.generation && next < end) {
@@ -98,10 +101,19 @@ export class Playback {
 					end,
 				});
 				if (generation !== this.generation) return;
-				const samples = new Float32Array(data);
-				const count = samples.length / channels;
-				if (!Number.isInteger(count) || !count || next + count > end)
+				const input = new Float32Array(data);
+				const available = input.length / channels;
+				if (
+					!Number.isInteger(available) ||
+					!available ||
+					next + available > end
+				)
 					throw new Error("Invalid playback data");
+				const { samples, consumed } = stretch.process(
+					input,
+					next + available === end,
+				);
+				const count = samples.length / channels;
 				const buffer = context.createBuffer(channels, count, rate);
 				for (let c = 0; c < channels; c++) {
 					const output = buffer.getChannelData(c);
@@ -109,7 +121,7 @@ export class Playback {
 				}
 				const source = context.createBufferSource();
 				source.buffer = buffer;
-				source.playbackRate.value = this.speed;
+
 				source.connect(context.destination);
 				when = Math.max(when, context.currentTime + 0.01);
 				let release!: () => void;
@@ -121,7 +133,7 @@ export class Playback {
 					release,
 					source,
 					start: next,
-					end: next + count,
+					end: next + consumed,
 					when,
 				};
 				this.queue.push(chunk);
@@ -139,7 +151,7 @@ export class Playback {
 					}
 				};
 				source.start(when);
-				when += count / (rate * this.speed);
+				when += count / rate;
 				if (this.queue.length >= 3) {
 					// Wait for the oldest chunk rather than draining the entire queue.
 					await this.queue[0].finished;
