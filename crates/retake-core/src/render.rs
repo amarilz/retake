@@ -4,9 +4,11 @@ use hound::{WavReader, WavWriter};
 use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
-/// Audio dropped next to every cut or pause made with a key, so key clicks
-/// stay out of Clean.
+/// Audio dropped next to every cut or pause made with a key, and silenced
+/// around checkpoints inside kept audio, so key clicks stay out of Clean.
 pub(crate) const KEY_MARGIN_MS: u16 = 50;
+/// Linear gain ramp inside a silenced checkpoint window.
+const SILENCE_RAMP_MS: u64 = 5;
 
 #[derive(Debug, Clone, serde::Deserialize, Serialize, PartialEq, Eq)]
 pub struct Join {
@@ -23,6 +25,13 @@ pub struct Plan {
     pub margin_ms: u16,
     #[serde(skip)]
     runs: Vec<Span>,
+    /// Checkpoint frames strictly inside a kept run, in ascending order.
+    #[serde(skip)]
+    checkpoints: Vec<u64>,
+    #[serde(skip)]
+    margin: u64,
+    #[serde(skip)]
+    ramp: u64,
     #[serde(skip)]
     total: u64,
 }
@@ -36,11 +45,15 @@ impl Plan {
         margin_ms: u16,
         rate: u32,
     ) -> Self {
-        let margin = u64::from(rate) * u64::from(margin_ms) / 1000;
+        let frames_for = |ms: u64| u64::from(rate) * ms / 1000;
+        let margin = frames_for(u64::from(margin_ms));
         let mut plan = Self {
             frames: 0,
             joins: vec![],
             runs: vec![],
+            checkpoints: vec![],
+            margin,
+            ramp: frames_for(SILENCE_RAMP_MS).min(margin),
             total,
             fade_ms,
             margin_ms,
@@ -89,6 +102,14 @@ impl Plan {
             plan.runs.push(trimmed);
             prev = Some(run);
         }
+        if margin > 0 {
+            plan.checkpoints = takes
+                .confirmed()
+                .iter()
+                .map(|span| span.end)
+                .filter(|&c| plan.runs.iter().any(|r| r.start < c && c < r.end))
+                .collect();
+        }
         plan
     }
 
@@ -101,6 +122,26 @@ impl Plan {
                 end: pair[1].start,
             })
             .collect()
+    }
+
+    /// Gain for a RAW frame: zero within `margin` of a checkpoint, with
+    /// linear ramps at the window edges.
+    fn gain(&self, frame: u64) -> f64 {
+        let at = self
+            .checkpoints
+            .partition_point(|&c| c + self.margin <= frame);
+        let Some(&c) = self.checkpoints.get(at) else {
+            return 1.;
+        };
+        if frame + self.margin < c {
+            return 1.;
+        }
+        let distance = (frame + self.margin - c).min(c + self.margin - 1 - frame);
+        if self.ramp == 0 || distance >= self.ramp {
+            0.
+        } else {
+            1. - distance as f64 / self.ramp as f64
+        }
     }
 
     pub fn render<R: Read + Seek, W: Write + Seek>(
@@ -133,9 +174,23 @@ impl Plan {
             } else {
                 0
             };
+            let silence = |samples: &mut [i32], first: u64| {
+                if self.checkpoints.is_empty() {
+                    return;
+                }
+                for (i, frame) in samples.chunks_exact_mut(channels).enumerate() {
+                    let gain = self.gain(first + i as u64);
+                    if gain < 1. {
+                        for sample in frame {
+                            *sample = (f64::from(*sample) * gain).round() as i32;
+                        }
+                    }
+                }
+            };
             let emit = |writer: &mut WavWriter<W>,
                         input: &mut hound::WavSamples<'_, R, i32>,
                         n: usize,
+                        first: u64,
                         join: Option<&Join>,
                         reverse: bool|
              -> hound::Result<()> {
@@ -143,6 +198,7 @@ impl Plan {
                     .by_ref()
                     .take(n * channels)
                     .collect::<hound::Result<Vec<_>>>()?;
+                silence(&mut samples, first);
                 if let Some(j) = join {
                     fade(&mut samples, channels, reverse, j.retake);
                 }
@@ -151,15 +207,21 @@ impl Plan {
                 }
                 Ok(())
             };
-            emit(&mut writer, &mut input, head, left, false)?;
-            for _ in 0..(len - head - tail) * channels {
-                writer.write_sample(
-                    input
+            emit(&mut writer, &mut input, head, run.start, left, false)?;
+            let mut frame = vec![0; channels];
+            for offset in head..len - tail {
+                for sample in frame.iter_mut() {
+                    *sample = input
                         .next()
-                        .ok_or(hound::Error::FormatError("Truncated RAW"))??,
-                )?;
+                        .ok_or(hound::Error::FormatError("Truncated RAW"))??;
+                }
+                silence(&mut frame, run.start + offset as u64);
+                for &sample in &frame {
+                    writer.write_sample(sample)?;
+                }
             }
-            emit(&mut writer, &mut input, tail, right, true)?;
+            let tail_start = run.end - tail as u64;
+            emit(&mut writer, &mut input, tail, tail_start, right, true)?;
         }
         writer.finalize()
     }
@@ -341,5 +403,38 @@ mod tests {
         assert_eq!(p.joins.len(), 1);
         assert!(p.joins[0].pause && !p.joins[0].retake);
         assert_eq!(p.frames, 60 - 10);
+    }
+    #[test]
+    fn checkpoints_inside_a_run_are_silenced_with_short_ramps() {
+        // 1000 Hz: a 20 ms margin silences 20 frames either side of the press,
+        // with 5-frame ramps inside the window.
+        let audio = [1000; 100];
+        let (out, p) = run_with_margin(&audio, 1, &[(Checkpoint, 50)], &[], 20);
+        assert!(p.joins.is_empty());
+        assert_eq!(out.len(), 100);
+        assert_eq!(&out[..30], &[1000; 30]);
+        assert_eq!(&out[30..36], &[1000, 800, 600, 400, 200, 0]);
+        assert_eq!(&out[36..65], &[0; 29]);
+        assert_eq!(&out[65..70], &[200, 400, 600, 800, 1000]);
+        assert_eq!(&out[70..], &[1000; 30]);
+    }
+    #[test]
+    fn checkpoint_silence_applies_to_every_channel_and_clamps_to_the_run() {
+        let audio: Vec<i32> = [500, -500].repeat(30);
+        // The window around the checkpoint at 4 starts before the recording,
+        // so its leading ramp falls outside the file.
+        let (out, _) = run_with_margin(&audio, 2, &[(Checkpoint, 4)], &[], 10);
+        assert_eq!(out.len(), 60);
+        assert!(out[..18].iter().all(|&v| v == 0));
+        assert_eq!(&out[18..20], &[100, -100]);
+        assert_eq!(&out[28..], &audio[28..]);
+    }
+    #[test]
+    fn without_a_margin_checkpoints_stay_untouched() {
+        let audio = [700; 20];
+        assert_eq!(
+            run_with_margin(&audio, 1, &[(Checkpoint, 10)], &[], 0).0,
+            audio
+        );
     }
 }
