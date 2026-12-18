@@ -7,7 +7,7 @@ export function Microphone({
 	mic: ReturnType<typeof useMicrophone>;
 }) {
 	const { phase: p, reading: r } = m;
-	const seconds = Math.max(0, 5 - Math.floor((r?.elapsed_ms ?? 0) / 1000));
+	const seconds = Math.max(0, 3 - Math.floor((r?.elapsed_ms ?? 0) / 1000));
 	return (
 		<>
 			<div className="mic">
@@ -40,29 +40,13 @@ export function Microphone({
 						>
 							<RefreshCw size={14} />
 						</button>
-						<button
-							type="button"
-							disabled={!m.id}
-							onClick={() => m.start(false)}
-						>
-							Monitor
-						</button>
-						<button
-							type="button"
-							disabled={!m.id}
-							onClick={() => m.start(true)}
-						>
+						<button type="button" disabled={!m.id} onClick={m.start}>
 							Test Microphone
 						</button>
 					</>
 				)}
 				{p === "opening" && <span>Opening microphone…</span>}
 				{p === "closing" && <span>Closing microphone…</span>}
-				{p === "monitor" && (
-					<button type="button" onClick={m.stop}>
-						Stop Monitoring
-					</button>
-				)}
 				{p === "test" && (
 					<>
 						<span className="testing">Test · {seconds}s</span>

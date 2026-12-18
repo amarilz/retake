@@ -15,8 +15,7 @@ export type Reading = {
 	complete: boolean;
 	meter: { dbfs: number; clipping: boolean; waveform: [number, number][] };
 };
-type Phase =
-	"off" | "opening" | "monitor" | "test" | "closing" | "review" | "playing";
+type Phase = "off" | "opening" | "test" | "closing" | "review" | "playing";
 
 export function useMicrophone(ready: boolean, preferred = "") {
 	const [devices, setDevices] = useState<Device[]>([]);
@@ -68,29 +67,26 @@ export function useMicrophone(ready: boolean, preferred = "") {
 		if (n === generation.current) discard();
 	}, [discard]);
 
-	const start = useCallback(
-		async (test: boolean) => {
-			const n = ++generation.current;
-			setPhase("opening");
-			setError("");
-			setReading(undefined);
-			try {
-				await invoke("start_monitor", { id, test });
-				if (n !== generation.current) {
-					await invoke("stop_monitor");
-					return;
-				}
-				setPhase(test ? "test" : "monitor");
-			} catch (e) {
-				setError(String(e));
-				setPhase("off");
+	const start = useCallback(async () => {
+		const n = ++generation.current;
+		setPhase("opening");
+		setError("");
+		setReading(undefined);
+		try {
+			await invoke("start_monitor", { id });
+			if (n !== generation.current) {
+				await invoke("stop_monitor");
+				return;
 			}
-		},
-		[id],
-	);
+			setPhase("test");
+		} catch (e) {
+			setError(String(e));
+			setPhase("off");
+		}
+	}, [id]);
 
 	useEffect(() => {
-		if (phase !== "monitor" && phase !== "test") return;
+		if (phase !== "test") return;
 		let timeout: number;
 		const n = generation.current;
 		async function poll() {

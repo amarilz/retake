@@ -11,7 +11,7 @@ npm ci
 npm run tauri -- dev
 ```
 
-Choose a microphone and start recording, or use **Try Controls** without a microphone.
+Choose a microphone. **Test Microphone** shows live levels and records three seconds for playback without saving a file. Start recording or use **Try Controls** without a microphone.
 
 | Default key | Action |
 | --- | --- |

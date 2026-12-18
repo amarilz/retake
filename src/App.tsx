@@ -189,7 +189,6 @@ export function App() {
 								? {
 										opening: "Connecting",
 										off: "Ready",
-										monitor: "Monitoring",
 										test: "Testing",
 										review: "Test ready",
 										playing: "Playing",

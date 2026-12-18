@@ -18,7 +18,7 @@ const reading = {
 	channels: 1,
 	rate: 44100,
 	format: "f32",
-	elapsed_ms: 5000,
+	elapsed_ms: 3000,
 	complete: true,
 	meter: { dbfs: -12, clipping: true, waveform: [[-1, 0.2]] },
 };
@@ -47,20 +47,22 @@ function click(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
 }
 
-it("monitors the selected input and stops without requesting a clip", async () => {
+it("shows live levels during the three-second test and cancels without a clip", async () => {
 	await open();
 	const select = screen.getByLabelText("Microphone") as HTMLSelectElement;
 	expect(select.value).toBe("2");
 	fireEvent.change(select, { target: { value: "1" } });
 	call
 		.mockResolvedValueOnce(undefined)
-		.mockResolvedValueOnce({ ...reading, complete: false });
-	click("Monitor");
+		.mockResolvedValueOnce({ ...reading, elapsed_ms: 0, complete: false });
+	expect(screen.queryByRole("button", { name: "Monitor" })).toBeNull();
+	click("Test Microphone");
 	await screen.findByText("CLIP");
-	expect(call).toHaveBeenCalledWith("start_monitor", { id: "1", test: false });
+	expect(call).toHaveBeenCalledWith("start_monitor", { id: "1" });
 	expect(screen.getByText("44100 Hz · 1 ch · f32")).toBeTruthy();
 	expect(screen.getByText("-12 dBFS")).toBeTruthy();
-	click("Stop Monitoring");
+	expect(screen.getByText("Test · 3s")).toBeTruthy();
+	click("Cancel");
 	await screen.findByText("Microphone off");
 	expect(call).toHaveBeenCalledWith("stop_monitor");
 	expect(call).not.toHaveBeenCalledWith("finish_test");
@@ -75,7 +77,8 @@ it("handles permission denial without reading input", async () => {
 it("releases the worker on input loss", async () => {
 	await open();
 	call.mockResolvedValueOnce(undefined).mockRejectedValueOnce("Disconnected");
-	click("Monitor");
+	expect(screen.queryByRole("button", { name: "Monitor" })).toBeNull();
+	click("Test Microphone");
 	await screen.findByText("Disconnected");
 	expect(call).toHaveBeenCalledWith("stop_monitor");
 });
@@ -101,7 +104,7 @@ it("plays a temporary clip once and closes the audio context", async () => {
 		.mockResolvedValueOnce(data);
 	click("Test Microphone");
 	await screen.findByText("Play Test");
-	expect(call).toHaveBeenCalledWith("start_monitor", { id: "2", test: true });
+	expect(call).toHaveBeenCalledWith("start_monitor", { id: "2" });
 	click("Play Test");
 	await waitFor(() => expect(start).toHaveBeenCalledOnce());
 	expect(decode).toHaveBeenCalledWith(data);

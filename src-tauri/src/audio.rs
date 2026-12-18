@@ -59,13 +59,7 @@ impl Audio {
         Ok(())
     }
 
-    fn open(
-        &self,
-        generation: u64,
-        id: String,
-        test: bool,
-        format: input::InputFormat,
-    ) -> Result<(), String> {
+    fn open(&self, generation: u64, id: String, format: input::InputFormat) -> Result<(), String> {
         let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
         if state.generation != generation {
             return Err("Microphone request cancelled".into());
@@ -73,7 +67,7 @@ impl Audio {
         if state.monitor.is_some() || state.recording.is_some() {
             return Err("Microphone already active".into());
         }
-        state.monitor = Some(Monitor::start_with(id, test, format)?);
+        state.monitor = Some(Monitor::start_with(id, format)?);
         Ok(())
     }
 }
@@ -113,19 +107,13 @@ pub async fn start_monitor<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     audio: State<'_, Audio>,
     id: String,
-    test: bool,
 ) -> Result<(), String> {
     let generation = audio.0.lock().map_err(|_| "Audio unavailable")?.generation;
     #[cfg(target_os = "macos")]
     tauri::async_runtime::spawn_blocking(permission)
         .await
         .map_err(|e| e.to_string())??;
-    audio.open(
-        generation,
-        id,
-        test,
-        (&settings::load_preferences(app)?).into(),
-    )
+    audio.open(generation, id, (&settings::load_preferences(app)?).into())
 }
 
 #[tauri::command]
@@ -460,7 +448,6 @@ mod tests {
                 .open(
                     pending,
                     "unavailable".into(),
-                    false,
                     input::InputFormat {
                         rate: 48000,
                         channels: 1

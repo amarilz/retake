@@ -1,4 +1,4 @@
-//! Meter-only sessions never retain PCM beyond the current analysis window.
+//! Temporary microphone tests provide live levels and an in-memory WAV.
 use crate::{
     input::Capture,
     meter::{Analyzer, Meter},
@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const TEST_SECONDS: usize = 5;
+const TEST_SECONDS: usize = 3;
 
 #[derive(Clone, Serialize)]
 pub struct Reading {
@@ -81,18 +81,7 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn start(id: String, test: bool) -> Result<Self, String> {
-        Self::start_with(
-            id,
-            test,
-            (&crate::preferences::Preferences::default()).into(),
-        )
-    }
-    pub fn start_with(
-        id: String,
-        test: bool,
-        format: crate::input::InputFormat,
-    ) -> Result<Self, String> {
+    pub fn start_with(id: String, format: crate::input::InputFormat) -> Result<Self, String> {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let state = shared.clone();
@@ -100,7 +89,7 @@ impl Monitor {
         let worker = thread::Builder::new()
             .name("input-monitor".into())
             .spawn(move || {
-                if let Err(error) = run(&id, test, format, &state, &cancel)
+                if let Err(error) = run(&id, format, &state, &cancel)
                     && let Ok(mut data) = state.lock()
                 {
                     data.error = Some(error);
@@ -143,7 +132,6 @@ impl Drop for Monitor {
 
 fn run(
     id: &str,
-    test: bool,
     format: crate::input::InputFormat,
     shared: &Mutex<Shared>,
     stop: &AtomicBool,
@@ -154,7 +142,7 @@ fn run(
     let mut block = vec![0.; analyzer.samples_per_window()];
     let mut used = 0;
     let mut frames = 0u64;
-    let mut clip = test.then(|| TestClip::new(rate, channels));
+    let mut clip = TestClip::new(rate, channels);
     let mut latest = Instant::now();
     let mut reading = Reading {
         rate,
@@ -185,13 +173,9 @@ fn run(
         analyzer.process(&block);
         reading.elapsed_ms = frames * 1000 / u64::from(rate);
         reading.meter.clone_from(&analyzer.meter);
-        if clip.as_mut().is_some_and(|c| c.append(&block)) {
+        if clip.append(&block) {
             drop(capture);
-            let wav = clip
-                .take()
-                .unwrap()
-                .wav(rate, channels)
-                .map_err(|e| e.to_string())?;
+            let wav = clip.wav(rate, channels).map_err(|e| e.to_string())?;
             reading.complete = true;
             let mut state = shared.lock().map_err(|_| "Monitor unavailable")?;
             state.wav = Some(wav);
@@ -213,7 +197,7 @@ mod tests {
         assert!(clip.append(&vec![0.; 44100 * 2 * 6]));
         let bytes = clip.wav(44100, 2).unwrap();
         let mut reader = hound::WavReader::new(Cursor::new(bytes)).unwrap();
-        assert_eq!(reader.duration(), 44100 * 5);
+        assert_eq!(reader.duration(), 44100 * 3);
         assert_eq!(reader.spec().channels, 2);
         assert_eq!(
             reader
