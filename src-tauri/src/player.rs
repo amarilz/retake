@@ -80,6 +80,17 @@ pub async fn read_track<R: tauri::Runtime>(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
+pub async fn review_waveforms<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: u64,
+    index: usize,
+) -> Result<retake_core::playback::Waveforms, String> {
+    let review = app.state::<Player>().lock()?.get(id)?.review(index)?;
+    tauri::async_runtime::spawn_blocking(move || review.waveforms())
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
 pub async fn close_track(player: tauri::State<'_, Player>, id: u64) -> Result<(), String> {
     player.lock()?.close(id);
     Ok(())

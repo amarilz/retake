@@ -17,6 +17,9 @@ fn recorder_state() -> &'static str {
 }
 
 fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    // macOS uses AppleScript pickers; other platforms use native dialogs.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     builder
         .manage(audio::Audio::default())
         .manage(player::Player::default())
@@ -35,6 +38,7 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             audio::delete_session,
             player::open_track,
             player::read_track,
+            player::review_waveforms,
             player::close_track,
             audio::session_command,
             audio::start_monitor,
@@ -62,6 +66,18 @@ fn main() {
             let _ = handle.emit("audio-inputs-changed", ());
         })
         .map_err(|status| eprintln!("Cannot observe Core Audio devices: {status}"))
+    };
+    // Other platforms lack a device notification API that cpal exposes.
+    #[cfg(not(target_os = "macos"))]
+    let _events = {
+        let handle = app.handle().clone();
+        retake_core::input_watch::Watch::start(
+            std::time::Duration::from_secs(2),
+            retake_core::input::snapshot,
+            move || {
+                let _ = handle.emit("audio-inputs-changed", ());
+            },
+        )
     };
     app.run(|app, event| match event {
         tauri::RunEvent::WindowEvent {

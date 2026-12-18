@@ -2,6 +2,10 @@
 use retake_core::export::{Conflict, Export, Outcome};
 use std::path::{Path, PathBuf};
 
+/// Native "save as" picker that receives the suggested Clean WAV path and
+/// returns `None` when the user cancels.
+pub type Pick<'a> = &'a dyn Fn(&Path) -> Result<Option<PathBuf>, String>;
+
 pub struct Recovery {
     job: Export,
     suggested: PathBuf,
@@ -40,7 +44,7 @@ impl Recovery {
             quit: false,
         }
     }
-    pub fn handle(&mut self, action: &str) -> Result<(Option<Outcome>, bool), String> {
+    pub fn handle(&mut self, action: &str, pick: Pick) -> Result<(Option<Outcome>, bool), String> {
         let choice = match action {
             "open" => {
                 open_folder(self.job.raw.parent().unwrap())?;
@@ -52,7 +56,7 @@ impl Recovery {
                 return Ok((None, false));
             }
             "choose" => {
-                let Some(path) = choose(&self.suggested)? else {
+                let Some(path) = pick(&self.suggested)? else {
                     return Ok((None, false));
                 };
                 self.destination = Some(path);
@@ -95,15 +99,50 @@ end run"#,
     if name.is_empty() {
         return Ok(None);
     }
-    let mut path = PathBuf::from(name);
+    Ok(Some(with_wav_extension(PathBuf::from(name))))
+}
+
+/// Return the platform save picker for the Clean WAV.
+#[cfg(target_os = "macos")]
+pub(crate) fn save_picker<R: tauri::Runtime>(
+    _: &tauri::AppHandle<R>,
+) -> impl Fn(&Path) -> Result<Option<PathBuf>, String> + '_ {
+    choose
+}
+
+/// Return the platform save picker for the Clean WAV. Call it off the main
+/// thread: the GTK dialog runs on the main thread while this one waits.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn save_picker<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> impl Fn(&Path) -> Result<Option<PathBuf>, String> + '_ {
+    use tauri_plugin_dialog::DialogExt;
+    move |default: &Path| {
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_title("Save Clean WAV")
+            .add_filter("WAV audio", &["wav"]);
+        if let Some(dir) = default.parent().filter(|dir| dir.is_dir()) {
+            dialog = dialog.set_directory(dir);
+        }
+        if let Some(name) = default.file_name() {
+            dialog = dialog.set_file_name(name.to_string_lossy());
+        }
+        dialog
+            .blocking_save_file()
+            .map(|path| path.into_path().map(with_wav_extension))
+            .transpose()
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Add `.wav` when the user typed a name without an extension.
+pub(crate) fn with_wav_extension(mut path: PathBuf) -> PathBuf {
     if path.extension().is_none() {
         path.set_extension("wav");
     }
-    Ok(Some(path))
-}
-#[cfg(not(target_os = "macos"))]
-fn choose(_: &Path) -> Result<Option<PathBuf>, String> {
-    Err("Destination picker requires macOS".into())
+    path
 }
 
 pub(crate) fn open_folder(path: &Path) -> Result<(), String> {
@@ -129,6 +168,17 @@ pub(crate) fn open_folder(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wav_extension_is_added_only_when_missing() {
+        assert_eq!(
+            with_wav_extension("/out/show".into()),
+            PathBuf::from("/out/show.wav")
+        );
+        assert_eq!(
+            with_wav_extension("/out/show.WAV".into()),
+            PathBuf::from("/out/show.WAV")
+        );
+    }
     #[test]
     fn failed_or_pending_exports_block_automatic_quit() {
         assert!(!complete(&Outcome::Failed {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ReadingBlocks } from "./ReadingBlocks";
 import { Controls, Statistics } from "./RecorderControls";
 import { Signal } from "./Signal";
 import { useShortcuts } from "./shortcuts";
@@ -73,7 +74,7 @@ export function RecordingPanel({ raw }: Props) {
 		flash === "checkpoint"
 			? "Checkpoint created"
 			: flash && last
-				? `${flash === "extended" ? "Extended retake" : "Retake"} · ${(last.discarded / reading.rate).toFixed(1)} s discarded`
+				? `${flash === "extended" ? "Previous" : "Retake"} · ${(last.discarded / reading.rate).toFixed(1)} s discarded`
 				: null;
 	return (
 		<main className="recorder">
@@ -119,6 +120,11 @@ export function RecordingPanel({ raw }: Props) {
 				</p>
 			)}
 			<footer>
+				<ReadingBlocks
+					session={session}
+					rate={reading.rate}
+					removed={flash ? (last ?? undefined) : undefined}
+				/>
 				<div className="feedback" aria-live="polite">
 					{focused && message}
 					{!focused && (
@@ -128,6 +134,7 @@ export function RecordingPanel({ raw }: Props) {
 					)}
 				</div>
 				<Controls
+					rate={reading.rate}
 					session={session}
 					dispatch={dispatch}
 					focused={focused}

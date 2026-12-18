@@ -27,6 +27,11 @@ const row = {
 function click(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
 }
+// Dialog buttons become accessible only after the effect that calls
+// showModal, which can run after the dialog text is already rendered.
+async function press(name: string) {
+	fireEvent.click(await screen.findByRole("button", { name }));
+}
 beforeEach(() => {
 	HTMLDialogElement.prototype.showModal = function () {
 		this.open = true;
@@ -105,7 +110,7 @@ it.each([
 		folder: "copied",
 		action: "export",
 	});
-	click(label);
+	await press(label);
 	await screen.findByText(
 		action === "cancel"
 			? "Clean export cancelled"

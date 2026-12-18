@@ -65,6 +65,19 @@ async function open() {
 function click(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
 }
+const fail = (reason: unknown) => ({ fail: reason });
+// Queue answers per command, so background calls such as list_inputs or
+// stop_monitor never consume a value meant for another command.
+function answer(responses: Record<string, unknown[]>) {
+	const fallback = call.getMockImplementation();
+	call.mockImplementation(async (cmd, args) => {
+		const queue = responses[cmd];
+		if (!queue?.length) return fallback?.(cmd, args);
+		const next = queue.shift();
+		if (next && typeof next === "object" && "fail" in next) throw next.fail;
+		return next;
+	});
+}
 
 it("shows live levels during the three-second test and cancels without a clip", async () => {
 	await open();
@@ -74,9 +87,10 @@ it("shows live levels during the three-second test and cancels without a clip", 
 		"System default · External",
 	);
 	fireEvent.change(select, { target: { value: "1" } });
-	call
-		.mockResolvedValueOnce(undefined)
-		.mockResolvedValueOnce({ ...reading, elapsed_ms: 0, complete: false });
+	answer({
+		start_monitor: [undefined],
+		read_monitor: [{ ...reading, elapsed_ms: 0, complete: false }],
+	});
 	expect(screen.queryByRole("button", { name: "Monitor" })).toBeNull();
 	click("Test Microphone");
 	await screen.findByText("CLIP");
@@ -91,14 +105,14 @@ it("shows live levels during the three-second test and cancels without a clip", 
 });
 it("handles permission denial without reading input", async () => {
 	await open();
-	call.mockRejectedValueOnce("Access denied");
+	answer({ start_monitor: [fail("Access denied")] });
 	click("Test Microphone");
 	expect((await screen.findByRole("alert")).textContent).toBe("Access denied");
 	expect(call).not.toHaveBeenCalledWith("read_monitor");
 });
 it("releases the worker on input loss", async () => {
 	await open();
-	call.mockResolvedValueOnce(undefined).mockRejectedValueOnce("Disconnected");
+	answer({ start_monitor: [undefined], read_monitor: [fail("Disconnected")] });
 	expect(screen.queryByRole("button", { name: "Monitor" })).toBeNull();
 	click("Test Microphone");
 	await screen.findByText("Disconnected");
@@ -120,10 +134,11 @@ it("automatically plays a temporary clip once and closes the audio context", asy
 			close = close;
 		},
 	);
-	call
-		.mockResolvedValueOnce(undefined)
-		.mockResolvedValueOnce(reading)
-		.mockResolvedValueOnce(data);
+	answer({
+		start_monitor: [undefined],
+		read_monitor: [reading],
+		finish_test: [data],
+	});
 	click("Test Microphone");
 	await screen.findByText("Stop Playback");
 	expect(call).toHaveBeenCalledWith("start_monitor", { id: "2" });
@@ -141,7 +156,7 @@ it("ignores stale readings after cancellation", async () => {
 	const pending = new Promise<typeof reading>((done) => {
 		resolve = done;
 	});
-	call.mockResolvedValueOnce(undefined).mockReturnValueOnce(pending);
+	answer({ start_monitor: [undefined], read_monitor: [pending] });
 	click("Test Microphone");
 	await screen.findByText("Cancel");
 	click("Cancel");
@@ -167,10 +182,11 @@ it("stops automatic playback even if decoding is still pending", async () => {
 			createBufferSource = create;
 		},
 	);
-	call
-		.mockResolvedValueOnce(undefined)
-		.mockResolvedValueOnce(reading)
-		.mockResolvedValueOnce(new ArrayBuffer(16));
+	answer({
+		start_monitor: [undefined],
+		read_monitor: [reading],
+		finish_test: [new ArrayBuffer(16)],
+	});
 	click("Test Microphone");
 	await screen.findByText("Stop Playback");
 	click("Stop Playback");
@@ -181,7 +197,7 @@ it("stops automatic playback even if decoding is still pending", async () => {
 });
 it("keeps test controls disabled when no devices are available", async () => {
 	await open();
-	call.mockResolvedValueOnce([]);
+	answer({ list_inputs: [[]] });
 	expect(
 		screen.queryByRole("button", { name: "Refresh microphones" }),
 	).toBeNull();
@@ -195,7 +211,7 @@ it("keeps test controls disabled when no devices are available", async () => {
 
 it("keeps the chosen input usable when saving fails", async () => {
 	await open();
-	call.mockRejectedValueOnce("Read only");
+	answer({ save_preferences: [fail("Read only")] });
 	fireEvent.change(screen.getByLabelText("Microphone"), {
 		target: { value: "1" },
 	});
@@ -239,7 +255,7 @@ it("restores a pinned microphone on launch and can return to the system default"
 
 it("updates the system default on device changes without opening the microphone", async () => {
 	await open();
-	call.mockResolvedValueOnce([{ id: "usb", name: "USB", is_default: true }]);
+	answer({ list_inputs: [[{ id: "usb", name: "USB", is_default: true }]] });
 	changed();
 	await screen.findByText("System default · USB");
 	expect(screen.queryByText("External · Default")).toBeNull();
@@ -261,7 +277,7 @@ it("detects removal and reconnection of a pinned input on native events", async 
 		).toBe(false),
 	);
 	vi.useFakeTimers();
-	call.mockResolvedValueOnce([{ id: "2", name: "External", is_default: true }]);
+	answer({ list_inputs: [[{ id: "2", name: "External", is_default: true }]] });
 	await act(async () => changed());
 	expect(screen.getByText("Selected microphone unavailable")).toBeTruthy();
 	expect(
@@ -287,13 +303,14 @@ it("detects removal and reconnection of a pinned input on native events", async 
 it("ignores stale input lists when device changes overlap", async () => {
 	await open();
 	let resolve!: (devices: unknown[]) => void;
-	call
-		.mockReturnValueOnce(
+	answer({
+		list_inputs: [
 			new Promise<unknown[]>((done) => {
 				resolve = done;
 			}),
-		)
-		.mockResolvedValueOnce([{ id: "usb", name: "USB", is_default: true }]);
+			[{ id: "usb", name: "USB", is_default: true }],
+		],
+	});
 	changed();
 	changed();
 	await screen.findByText("System default · USB");

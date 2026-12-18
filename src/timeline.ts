@@ -41,3 +41,9 @@ export function clock(ms: number, full = false) {
 		.map((n) => String(n).padStart(2, "0"))
 		.join(":");
 }
+
+export function blockTime(frames: number, rate: number) {
+	const seconds = frames / rate;
+	if (frames > 0 && seconds < 0.1) return "<0.1 s";
+	return seconds < 60 ? `${seconds.toFixed(1)} s` : clock(seconds * 1000);
+}

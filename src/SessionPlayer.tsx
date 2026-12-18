@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Gauge, Pause, Play } from "lucide-react";
+import { Gauge, Pause, Play, Scissors } from "lucide-react";
 import { useEffect, useState } from "react";
+import { JoinReview } from "./JoinReview";
 import { Playback, type TrackInfo } from "./playback";
 import { clock } from "./timeline";
 
@@ -74,7 +75,8 @@ function Transport({
 	const [error, setError] = useState("");
 	const [playing, setPlaying] = useState(false);
 	const [selected, setSelected] = useState(0);
-	const [review, setReview] = useState<"single" | "all" | null>(null);
+	const [review, setReview] = useState(false);
+	const [completed, setCompleted] = useState(new Set<number>());
 	const [position, setPosition] = useState(0);
 	useEffect(() => {
 		let current = true;
@@ -83,7 +85,7 @@ function Transport({
 			.then(([id, info]) => {
 				track = new Playback(id, info, (message) => {
 					setPlaying(false);
-					setReview(null);
+					setReview(false);
 					setError(message);
 				});
 				if (current) setPlayer(track);
@@ -101,10 +103,10 @@ function Transport({
 		player?.setSpeed(speed);
 	}, [player, speed]);
 	useEffect(() => {
-		if (!player || !playing) return;
+		if (!player || !playing || review) return;
 		const timer = setInterval(() => setPosition(player.position), 60);
 		return () => clearInterval(timer);
-	}, [player, playing]);
+	}, [player, playing, review]);
 	if (!player)
 		return error ? (
 			<p role="alert">{error}</p>
@@ -114,7 +116,7 @@ function Transport({
 	const { frames, rate, joins } = player.info;
 	const display = (frame: number) => clock((frame * 1000) / rate, true);
 	const join = joins[selected];
-	function play(start: number, index = selected, mode: typeof review = null) {
+	function play(start: number, index = selected, mode = false) {
 		if (!player) return;
 		const end = mode ? joins[index].end : frames;
 		setReview(mode);
@@ -123,20 +125,30 @@ function Transport({
 		setPlaying(true);
 		setPosition(start);
 		void player.play(start, end, () => {
-			if (mode === "all" && index + 1 < joins.length) {
-				play(joins[index + 1].start, index + 1, "all");
+			if (mode) setCompleted((previous) => new Set(previous).add(index));
+			if (mode && index + 1 < joins.length) {
+				play(joins[index + 1].start, index + 1, true);
 				return;
 			}
 			setPosition(end);
 			setPlaying(false);
-			setReview(null);
+			setReview(false);
 		});
 	}
-	function preview(index: number, all = false) {
-		play(joins[index].start, index, all ? "all" : "single");
+	function preview(index: number) {
+		play(joins[index].start, index, true);
+	}
+	function toggle() {
+		if (!player) return;
+		if (playing) {
+			setPosition(player.pause());
+			setPlaying(false);
+		} else if (review) {
+			play(position >= join.end ? join.start : position, selected, true);
+		} else play(position === frames ? 0 : position);
 	}
 	function seek(frame: number) {
-		setReview(null);
+		setReview(false);
 		setPosition(frame);
 		if (playing && frame < frames) play(frame);
 		else if (playing) {
@@ -144,24 +156,30 @@ function Transport({
 			setPlaying(false);
 		}
 	}
+	if (review)
+		return (
+			<JoinReview
+				player={player}
+				speed={speed}
+				selected={selected}
+				completed={completed}
+				playing={playing}
+				jump={preview}
+				toggle={toggle}
+				stop={() => {
+					if (playing) setPosition(player.pause());
+					setPlaying(false);
+					setReview(false);
+				}}
+			/>
+		);
 	return (
 		<>
 			<div className="transport">
 				<button
 					type="button"
 					aria-label={playing ? "Pause audio" : "Play audio"}
-					onClick={() => {
-						if (playing) {
-							setPosition(player.pause());
-							setPlaying(false);
-						} else if (review)
-							play(
-								position >= join.end ? join.start : position,
-								selected,
-								review,
-							);
-						else play(position === frames ? 0 : position);
-					}}
+					onClick={toggle}
 				>
 					{playing ? <Pause size={16} /> : <Play size={16} />}
 				</button>
@@ -179,59 +197,29 @@ function Transport({
 				<span>{display(frames)}</span>
 			</div>
 			{clean &&
-				(join ? (
-					<section aria-label="Join review" className="join-review">
-						<div
-							aria-live="polite"
-							className="flex items-center flex-wrap gap-3"
-						>
-							<strong>
-								Join {selected + 1} of {joins.length}
-							</strong>
-							{join.retake && <span className="retake-join">Retake</span>}
-							{join.pause && <span className="pause-join">Pause</span>}
-							<span className="font-mono">{display(join.frame)}</span>
-						</div>
-						<div className="flex gap-2 flex-wrap">
-							<button
-								type="button"
-								disabled={selected === 0}
-								onClick={() => preview(selected - 1)}
-							>
-								Previous
-							</button>
-							<button type="button" onClick={() => preview(selected)}>
-								Play Join
-							</button>
-							<button
-								type="button"
-								disabled={selected + 1 >= joins.length}
-								onClick={() => preview(selected + 1)}
-							>
-								Next
-							</button>
-							{review && (
-								<button
-									type="button"
-									onClick={() => {
-										if (playing) setPosition(player.pause());
-										setPlaying(false);
-										setReview(null);
-									}}
-								>
-									Stop Review
-								</button>
-							)}
-							{review !== "all" && (
-								<button type="button" onClick={() => preview(0, true)}>
-									Review All
-								</button>
-							)}
-						</div>
-					</section>
+				(joins.length ? (
+					<button
+						className="start-review"
+						type="button"
+						aria-label="Review"
+						onClick={() => {
+							setCompleted(new Set());
+							preview(0);
+						}}
+					>
+						<Scissors size={15} /> Review{" "}
+						<span>
+							{joins.length} {joins.length === 1 ? "join" : "joins"}
+						</span>
+					</button>
 				) : (
 					<p>No joins to review</p>
 				))}
+			{completed.size > 0 && (
+				<p role="status">
+					{completed.size} of {joins.length} joins reviewed
+				</p>
+			)}
 			{error && <p role="alert">{error}</p>}
 		</>
 	);

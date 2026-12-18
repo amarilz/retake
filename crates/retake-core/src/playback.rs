@@ -1,11 +1,14 @@
 //! Read-only playback in source frames. Never use RAW offsets to review Clean.
+mod review;
 use crate::{
     library::{child, folder, load, validate_audio},
     raw::Phase,
     render::Join,
 };
 use hound::WavReader;
+pub use review::{Review, Waveforms};
 use serde::Serialize;
+use std::sync::{Arc, Mutex};
 use std::{fs::File, io::BufReader, path::Path};
 
 const PREVIEW_RADIUS_SECONDS: u64 = 3;
@@ -18,6 +21,9 @@ pub struct Preview {
     pub end: u64,
     pub pause: bool,
     pub retake: bool,
+    pub removed: u64,
+    #[serde(skip)]
+    cut_start: Option<u64>,
 }
 fn previews(joins: Vec<Join>, frames: u64, radius: u64) -> Result<Vec<Preview>, String> {
     let mut result: Vec<Preview> = Vec::new();
@@ -41,6 +47,8 @@ fn previews(joins: Vec<Join>, frames: u64, radius: u64) -> Result<Vec<Preview>, 
             end: join.frame.saturating_add(radius).min(frames),
             pause: join.pause,
             retake: join.retake,
+            removed: 0,
+            cut_start: None,
         });
     }
     Ok(result)
@@ -57,6 +65,7 @@ pub struct TrackInfo {
 pub struct Track {
     reader: WavReader<BufReader<File>>,
     pub info: TrackInfo,
+    sources: Option<Arc<Mutex<review::Sources>>>,
 }
 
 impl Track {
@@ -66,7 +75,7 @@ impl Track {
         if m.phase != Phase::Stopped {
             return Err("Session is not finalized".into());
         }
-        let (path, frames, joins) = if clean {
+        let (path, frames, mut joins) = if clean {
             let render = &data["clean"]["render"];
             let frames = m.total_frames - m.takes.discarded();
             if render["frames"].as_u64() != Some(frames) || frames == 0 {
@@ -92,15 +101,32 @@ impl Track {
         if frames == 0 {
             return Err("No recorded audio".into());
         }
+        let sources = if joins.is_empty() {
+            None
+        } else {
+            review::attach_cuts(&mut joins, m.takes.rejected());
+            Some(Arc::new(Mutex::new(review::Sources::open(
+                &path,
+                &child(&dir, &m.raw_file, false)?,
+            )?)))
+        };
         let reader = WavReader::open(path).map_err(|e| e.to_string())?;
         Ok(Self {
             reader,
+            sources,
             info: TrackInfo {
                 frames,
                 rate: m.sample_rate,
                 channels: m.channels,
                 joins,
             },
+        })
+    }
+
+    pub fn review(&self, index: usize) -> Result<Review, String> {
+        Ok(Review {
+            join: self.info.joins.get(index).ok_or("Unknown join")?.clone(),
+            sources: self.sources.clone().ok_or("Review unavailable")?,
         })
     }
 
