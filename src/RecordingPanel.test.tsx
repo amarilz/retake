@@ -14,6 +14,8 @@ import { defaults } from "./preferences";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const snapshot = {
+	remaining_seconds: 7200,
+	capacity_limit: "WAV size",
 	title: "Episode",
 	path: "/Music/Retake Studio/Episode-raw.wav",
 	frames: 96000,
@@ -285,4 +287,16 @@ it("shares the saved shortcut between live controls and the edit queue", async (
 	expect(call.mock.calls.filter(([name]) => name === "edit_recording")).toEqual(
 		[["edit_recording", { action: "checkpoint" }]],
 	);
+});
+
+it("warns before capacity runs out and accepts a worker-initiated stop", async () => {
+	phase = "recording";
+	edits = { remaining_seconds: 90, capacity_limit: "Disk space" };
+	render(<App />);
+	await screen.findByText(/Disk space limit approaching/);
+	expect(screen.getByText(/00:01:30 remaining/)).toBeTruthy();
+	phase = "stopped";
+	edits = { warning: "Recording stopped safely before the disk space limit." };
+	await screen.findByText(/Recording stopped safely/);
+	expect(screen.getByText("Start Recording")).toBeTruthy();
 });

@@ -1,4 +1,5 @@
 //! Recording domain shared by desktop and headless tests.
+mod capacity;
 pub mod export;
 pub mod input;
 pub mod library;

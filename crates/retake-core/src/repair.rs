@@ -71,6 +71,7 @@ fn repair(root: &Path, name: &str, fade_ms: u16) -> Result<Export> {
     }
     expected[4..8].copy_from_slice(&((bytes + n as u64 - 8) as u32).to_le_bytes());
     expected[n - 4..].copy_from_slice(&(bytes as u32).to_le_bytes());
+    crate::capacity::require(&dir, bytes + 128)?;
     let mut tmp = NamedTempFile::new_in(&dir)?;
     tmp.write_all(&expected)?;
     if io::copy(&mut (&mut source).take(bytes), &mut tmp)? != bytes {

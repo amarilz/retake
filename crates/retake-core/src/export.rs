@@ -118,6 +118,7 @@ impl Export {
         if exists && choice == Conflict::Ask {
             return Ok(Outcome::Conflict { path: path.into() });
         }
+        crate::capacity::require(dir, self.plan.frames * u64::from(self.channels) * 3 + 128)?;
         let mut tmp = NamedTempFile::new_in(dir)?;
         render(&mut tmp)?;
         let mut dest = path.to_owned();

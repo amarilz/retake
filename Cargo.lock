@@ -2494,6 +2494,7 @@ dependencies = [
  "cpal",
  "hound",
  "ringbuf",
+ "rustix",
  "same-file",
  "serde",
  "serde_json",

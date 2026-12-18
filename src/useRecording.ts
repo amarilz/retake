@@ -12,6 +12,8 @@ export type Outcome =
 export type ExportAction =
 	"retry" | "choose" | "open" | "replace" | "keep" | "cancel";
 type Snapshot = {
+	remaining_seconds: number;
+	capacity_limit: string;
 	export: Outcome | null;
 	takes: {
 		confirmed: Span[];
@@ -77,7 +79,7 @@ export function useRecording(ready: boolean) {
 					action: "status",
 				});
 				if (cancelled) return;
-				if (n === generation.current) {
+				if (result?.[0].phase === "stopped" || n === generation.current) {
 					update(result);
 					if (!result) return;
 				}
@@ -122,7 +124,7 @@ export function useRecording(ready: boolean) {
 				action === "start"
 					? await invoke<Response>("start_recording", input)
 					: await invoke<Response>("recording_command", { action });
-			update(result);
+			if (result || action === "start") update(result);
 		} catch (e) {
 			setError(String(e));
 		} finally {

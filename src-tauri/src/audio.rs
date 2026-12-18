@@ -176,7 +176,10 @@ impl Audio {
             _ => return Err("Unknown recorder action".into()),
         };
         let mut response = recording.request(command);
-        if response.is_err() || command == Command::Stop {
+        if !response
+            .as_ref()
+            .is_ok_and(|s| s.phase != retake_core::raw::Phase::Stopped)
+        {
             *self.2.lock().map_err(|_| "Edit queue unavailable")? = None;
             state.recording = None;
             if let Ok(snapshot) = &mut response

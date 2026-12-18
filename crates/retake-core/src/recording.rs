@@ -1,6 +1,7 @@
 //! The recording worker owns both endpoints. Only control requests and
 //! snapshots cross the desktop boundary.
 use crate::{
+    capacity::Budget,
     export::{Conflict, Export, Outcome},
     input::Capture,
     meter::Analyzer,
@@ -22,6 +23,8 @@ use std::{
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    pub remaining_seconds: u64,
+    pub capacity_limit: &'static str,
     pub export: Option<Outcome>,
     #[serde(skip)]
     pub retry: Option<Export>,
@@ -133,7 +136,7 @@ impl Recording {
                 let capture = open()?;
                 let raw = Raw::create(&root, &title, capture.rate, capture.channels)?;
                 let path = raw.path();
-                Session::new(raw, capture, clock)
+                Session::new(raw, capture, clock)?
                     .run(receiver, open, fade_ms)
                     .map_err(|error| {
                         format!("{error} Check the partial recording at {}", path.display())
@@ -171,6 +174,8 @@ impl Drop for Recording {
 }
 
 struct Session {
+    budget: Budget,
+    checked: Instant,
     clock: Arc<Mutex<Clock>>,
     last_edit: Option<AppliedEdit>,
     raw: Raw,
@@ -185,10 +190,13 @@ struct Session {
 }
 
 impl Session {
-    fn new(raw: Raw, capture: Capture, clock: Arc<Mutex<Clock>>) -> Self {
+    fn new(raw: Raw, capture: Capture, clock: Arc<Mutex<Clock>>) -> Result<Self, String> {
         clock.lock().unwrap().cursor = capture.cursor.clone();
         let analyzer = Analyzer::new(capture.rate, capture.channels);
-        Self {
+        let budget = Budget::check(raw.path().parent().unwrap(), raw.metadata())?;
+        Ok(Self {
+            budget,
+            checked: Instant::now(),
             clock,
             last_edit: None,
             raw,
@@ -200,11 +208,13 @@ impl Session {
             last_input: Instant::now(),
             last_flush: Instant::now(),
             warning: None,
-        }
+        })
     }
     fn snapshot(&self) -> Snapshot {
         let m = self.raw.metadata();
         Snapshot {
+            remaining_seconds: self.budget.remaining(m) / u64::from(m.sample_rate),
+            capacity_limit: self.budget.reason,
             phase: m.phase,
             export: None,
             retry: None,
@@ -230,7 +240,15 @@ impl Session {
             return Ok(());
         };
         loop {
-            match input.read(&mut self.block[self.used..]) {
+            let remaining = self.budget.remaining(self.raw.metadata());
+            if remaining == 0 {
+                break;
+            }
+            let end = self
+                .block
+                .len()
+                .min(self.used + remaining as usize * input.channels as usize);
+            match input.read(&mut self.block[self.used..end]) {
                 Ok(0) => break,
                 Ok(n) => {
                     self.last_input = Instant::now();
@@ -289,7 +307,20 @@ impl Session {
         }
         Ok(())
     }
+    fn at_limit(&self) -> bool {
+        self.budget.remaining(self.raw.metadata()) <= u64::from(self.raw.metadata().sample_rate) * 2
+    }
     fn tick(&mut self) -> Result<(), String> {
+        if self.checked.elapsed() >= Duration::from_secs(1) {
+            match Budget::check(self.raw.path().parent().unwrap(), self.raw.metadata()) {
+                Ok(budget) => self.budget = budget,
+                Err(e) => {
+                    self.warning = Some(e);
+                    return self.suspend();
+                }
+            }
+            self.checked = Instant::now();
+        }
         if self.capture.is_none() {
             return Ok(());
         }
@@ -306,6 +337,16 @@ impl Session {
         }
         Ok(())
     }
+    fn finish(mut self, fade_ms: u16) -> Result<Snapshot, String> {
+        self.suspend()?;
+        let mut status = self.snapshot();
+        let job = Export::new(status.path.clone(), self.raw.metadata(), fade_ms);
+        status.takes = self.raw.finish()?;
+        status.export = Some(job.save(None, Conflict::Ask));
+        status.retry = Some(job);
+        status.phase = Phase::Stopped;
+        Ok(status)
+    }
     fn run(
         mut self,
         receiver: Receiver<Request>,
@@ -314,6 +355,20 @@ impl Session {
     ) -> Result<(), String> {
         loop {
             self.tick()?;
+            if self.at_limit() {
+                let reason = self.budget.reason;
+                let mut status = self.finish(fade_ms)?;
+                status.warning = Some(format!(
+                    "Recording stopped safely before the {reason} limit."
+                ));
+                while let Ok(request) = receiver.recv() {
+                    if let Request::Transport(_, reply) = request {
+                        let _ = reply.send(status);
+                        break;
+                    }
+                }
+                return Ok(());
+            }
             let (command, reply) = match receiver.recv_timeout(Duration::from_millis(5)) {
                 Ok(Request::Transport(command, reply)) => (command, reply),
                 Ok(Request::Edit {
@@ -346,13 +401,7 @@ impl Session {
                 Command::Pause => self.suspend()?,
                 Command::Resume if self.capture.is_none() => self.resume(open())?,
                 Command::Stop => {
-                    self.suspend()?;
-                    let mut status = self.snapshot();
-                    let job = Export::new(status.path.clone(), self.raw.metadata(), fade_ms);
-                    status.takes = self.raw.finish()?;
-                    status.export = Some(job.save(None, Conflict::Ask));
-                    status.retry = Some(job);
-                    status.phase = Phase::Stopped;
+                    let status = self.finish(fade_ms)?;
                     let _ = reply.send(status);
                     return Ok(());
                 }
@@ -380,7 +429,7 @@ mod tests {
             sender,
             clock: Arc::default(),
         };
-        let session = Session::new(raw, capture, editor.clock.clone());
+        let session = Session::new(raw, capture, editor.clock.clone()).unwrap();
         // Hold the worker until all callbacks and commands have arrived.
         for (frame, action) in [
             (100, Checkpoint),
@@ -466,6 +515,27 @@ mod tests {
                 .duration(),
             3
         );
+    }
+    #[test]
+    fn low_capacity_stops_without_an_explicit_stop_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = Raw::create(dir.path(), "Limit", 48000, 1).unwrap();
+        let input = Capture::synthetic(48000, 1, &[0.1; 12], 16, false);
+        let mut session = Session::new(raw, input, Arc::default()).unwrap();
+        session.budget = Budget {
+            limit: 10,
+            reason: "WAV size",
+        };
+        let (send, recv) = mpsc::channel();
+        let (tx, rx) = mpsc::channel();
+        send.send(Request::Transport(Status, tx)).unwrap();
+        session.run(recv, || unreachable!(), 7).unwrap();
+        let status = rx.recv().unwrap();
+        assert_eq!(status.phase, Phase::Stopped);
+        assert_eq!(status.frames, 10);
+        assert!(status.warning.unwrap().contains("WAV size"));
+        assert_eq!(WavReader::open(status.path).unwrap().duration(), 10);
+        assert!(matches!(status.export, Some(Outcome::Saved { .. })));
     }
     #[test]
     fn disconnect_requires_manual_compatible_resume() {

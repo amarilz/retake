@@ -76,7 +76,10 @@ export function RecordingPanel({ raw }: Props) {
 		<main className="recorder">
 			<div className="session">
 				<h1 title={path}>{title}</h1>
-				<span className="preview">RAW · 24-bit PCM</span>
+				<span className="preview">
+					RAW · 24-bit PCM · {clock(snapshot.remaining_seconds * 1000, true)}{" "}
+					remaining
+				</span>
 			</div>
 			<div className="time">
 				<output data-phase={phase}>
@@ -93,6 +96,12 @@ export function RecordingPanel({ raw }: Props) {
 				rate={reading.rate}
 				lost={discarded_frames}
 			/>
+			{snapshot.remaining_seconds <= 300 && (
+				<p role="alert" className="testing">
+					{snapshot.capacity_limit} limit approaching. Recording will stop
+					automatically.
+				</p>
+			)}
 			{(warning || raw.error) && (
 				<p role="alert" className="testing">
 					{raw.error || warning}
