@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { AudioLines, Folder, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import version from "../VERSION?raw";
 import { ExportResult } from "./ExportResult";
 import { Microphone } from "./Microphone";
 import { defaults, type Preferences } from "./preferences";
@@ -90,6 +91,9 @@ export function App() {
 				<strong>
 					<AudioLines color="#75e8b6" size={26} />
 					Retake
+					<small className="text-xs font-medium tracking-normal text-gray-400">
+						V{version.trim()}
+					</small>
 				</strong>
 				<nav aria-label="Main">
 					{pages.map(([label, Icon]) => (

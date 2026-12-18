@@ -8,6 +8,7 @@ import {
 	screen,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import version from "../VERSION?raw";
 import { App } from "./App";
 import { defaults } from "./preferences";
 
@@ -25,7 +26,8 @@ it("waits for the desktop command before reporting readiness", async () => {
 		.mockResolvedValueOnce(defaults)
 		.mockResolvedValueOnce([]);
 	render(<App />);
-	expect(screen.getByText("Retake", { selector: "strong" })).toBeTruthy();
+	const brand = screen.getByText("Retake", { selector: "strong" });
+	expect(brand.querySelector("small")?.textContent).toBe(`V${version.trim()}`);
 	expect(screen.getByRole("status").textContent).toBe("Connecting…");
 	expect(invoke).toHaveBeenCalledWith("recorder_state");
 	await screen.findByText("Ready");
