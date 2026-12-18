@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_DATA_BYTES: u64 = u32::MAX as u64 - 128;
+pub(crate) const MAX_DATA_BYTES: u64 = u32::MAX as u64 - 128;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -103,6 +103,7 @@ impl Raw {
                 .map_err(message)?;
         let raw_file = format!("{safe}-raw.wav");
         let file = File::create_new(directory.join(&raw_file)).map_err(message)?;
+        file.try_lock().map_err(message)?;
         let sync = file.try_clone().map_err(message)?;
         let spec = WavSpec {
             channels,

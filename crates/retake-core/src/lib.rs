@@ -9,6 +9,7 @@ pub mod preferences;
 pub mod raw;
 pub mod recording;
 pub mod render;
+pub mod repair;
 pub mod takes;
 
 /// Initial recorder state before capture starts.

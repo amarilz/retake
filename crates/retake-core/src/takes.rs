@@ -40,6 +40,17 @@ impl Takes {
         self.attempt_start
     }
 
+    pub(crate) fn finalize_recovery(&mut self, frames: u64) {
+        for ranges in [&mut self.confirmed, &mut self.rejected] {
+            ranges.retain(|span| span.start < frames);
+            if let Some(last) = ranges.last_mut() {
+                last.end = last.end.min(frames);
+            }
+        }
+        self.attempt_start = self.attempt_start.min(frames);
+        self.apply(Edit::Checkpoint, frames);
+    }
+
     /// Returns newly rejected frames, including zero for a checkpoint.
     /// Invalid or empty actions do not advance the boundary or counters.
     pub fn apply(&mut self, edit: Edit, at: u64) -> Option<u64> {

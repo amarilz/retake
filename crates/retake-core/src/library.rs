@@ -19,6 +19,7 @@ pub struct Entry {
     pub clean_ms: u64,
     pub retakes: u64,
     pub status: &'static str,
+    pub recovered: bool,
     pub can_export: bool,
     pub issue: Option<String>,
 }
@@ -140,7 +141,7 @@ fn inspect(root: &Path, name: &str) -> Result<Entry, String> {
     let dir = folder(root, name)?;
     let (data, m) = load(&dir)?;
     let kept = m.total_frames - m.takes.discarded();
-    let mut issue = None;
+    let mut issue = data["recovery"]["warning"].as_str().map(str::to_owned);
     let status = if m.phase != Phase::Stopped {
         "Interrupted"
     } else if kept == 0 {
@@ -164,6 +165,7 @@ fn inspect(root: &Path, name: &str) -> Result<Entry, String> {
         clean_ms: kept * 1000 / u64::from(m.sample_rate),
         retakes: m.takes.retakes(),
         status,
+        recovered: data["recovery"].is_object(),
         can_export: m.phase == Phase::Stopped && kept > 0,
         issue,
     })
@@ -193,6 +195,7 @@ pub fn scan(root: &Path) -> Result<Vec<Entry>, String> {
             retakes: 0,
             status: "Damaged",
             issue: Some(e),
+            recovered: false,
             can_export: false,
         });
         entries.push(entry);
