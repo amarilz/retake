@@ -683,6 +683,27 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Eight seconds of real-time synthetic input"]
+    fn paced_recording() {
+        let root = tempfile::tempdir().unwrap();
+        let (capture, mut feed) = Capture::accelerated();
+        let mut input = Some(capture);
+        let mut worker = Recording::spawn(root.path().into(), "Paced".into(), move || {
+            Ok(input.take().unwrap())
+        })
+        .unwrap();
+        worker.request(Status).unwrap();
+        let start = Instant::now();
+        for block in 1..=400 {
+            std::thread::sleep(Duration::from_millis(block * 20).saturating_sub(start.elapsed()));
+            feed(&[0.125; 960]);
+        }
+        let status = worker.request(Stop).unwrap();
+        assert_eq!(status.frames, 384000);
+        assert!(status.warning.is_none());
+    }
+
+    #[test]
     #[ignore = "Writes about 2 GB of temporary audio. Run in release mode."]
     fn two_hour_recording() {
         let root = tempfile::tempdir().unwrap();

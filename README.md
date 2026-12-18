@@ -28,7 +28,7 @@ In **Sessions**, choose **Delete** and confirm **Move to Trash** to move the ent
 
 ## Tests
 
-After `npm ci`, run all automated tests, including the accelerated two-hour recording test. Allow at least 2.1 GB of temporary space for audio.
+After `npm ci`, run the automated suite, including the accelerated two-hour recording test. Allow at least 2.1 GB of temporary space for audio.
 
 ```sh
 npm run test:all
@@ -38,8 +38,9 @@ Run individual suites as needed.
 
 ```sh
 npm test                        # React UI
-cargo test --locked --workspace  # Rust core and desktop, excluding the long test
+cargo test --locked --workspace  # Rust core and desktop, excluding stress tests
 npm run test:long               # Two hours of synthetic audio with 120 retakes
+cargo test --release --locked -p retake-core --lib paced_recording -- --ignored  # Eight seconds at real-time speed
 ```
 
 The tests use synthetic audio. To check microphone routing and sound quality, record a short passage with a retake, stop and listen to the Clean WAV on the intended output device.
