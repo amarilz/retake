@@ -35,7 +35,7 @@ There is no undo. **Stop** keeps the final take. Recordings default to `~/Music/
 
 Select **Clean → Review** to hear up to three seconds on each side of every join in order. Click a segment to replay a join or use **Previous** and **Next**. Green segments mark completed previews, amber marks the current join and gray marks unreviewed joins. The white playhead moves through green Clean audio and jumps over the compressed red RAW excerpt at the yellow marker. A pause alone has no discarded audio. **Stop Review** returns to the player. The speed slider adjusts RAW and Clean playback from 0.1× to 2× in 0.1× steps. It starts at 1×. Playback preserves voice pitch and leaves the WAV files unchanged.
 
-In **Sessions**, choose **Delete** and confirm **Move to Trash** to move the entire session folder to the macOS Trash. Copies exported elsewhere stay in place. To restore a session, put its folder back in the recording directory and select **Refresh**.
+In **Sessions**, choose **Delete** and confirm **Move to Trash** to move the entire session folder to the system Trash. Copies exported elsewhere stay in place. To restore a session, put its folder back in the recording directory and select **Refresh**.
 
 ## Tests
 

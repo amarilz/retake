@@ -329,9 +329,28 @@ fn move_to_trash(dir: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("Cannot move session to Trash: {e}"))
 }
 
+/// Use the freedesktop Trash through GIO, which desktop file managers share.
 #[cfg(not(target_os = "macos"))]
-fn move_to_trash(_: &std::path::Path) -> Result<(), String> {
-    Err("Moving sessions to Trash requires macOS.".into())
+fn move_to_trash(dir: &std::path::Path) -> Result<(), String> {
+    trash_with("gio", dir)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn trash_with(tool: &str, dir: &std::path::Path) -> Result<(), String> {
+    let output = std::process::Command::new(tool)
+        .arg("trash")
+        .arg("--")
+        .arg(dir)
+        .output()
+        .map_err(|e| format!("Cannot move session to Trash: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Cannot move session to Trash: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
 }
 
 #[tauri::command]
@@ -457,6 +476,16 @@ mod tests {
             "Missing title"
         );
         assert!(!audio.confirm_close());
+    }
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn trash_failures_report_an_error_and_keep_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        for tool in ["false", "retake-missing-trash-tool"] {
+            let error = super::trash_with(tool, dir.path()).unwrap_err();
+            assert!(error.starts_with("Cannot move session to Trash"), "{error}");
+            assert!(dir.path().is_dir());
+        }
     }
     #[cfg(target_os = "macos")]
     #[test]
