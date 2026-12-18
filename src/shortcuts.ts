@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 import { type Bindings, defaults, normalizeKey } from "./preferences";
 import type { Action } from "./timeline";
 export const ShortcutContext = createContext<Bindings>(defaults.bindings);
@@ -8,7 +8,7 @@ export function useShortcuts(
 ) {
 	const keys = useContext(ShortcutContext);
 	const [focused, setFocused] = useState(true);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		let available = focused;
 		function blur() {
 			available = false;
