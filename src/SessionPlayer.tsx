@@ -103,10 +103,10 @@ function Transport({
 		player?.setSpeed(speed);
 	}, [player, speed]);
 	useEffect(() => {
-		if (!player || !playing) return;
+		if (!player || !playing || review) return;
 		const timer = setInterval(() => setPosition(player.position), 60);
 		return () => clearInterval(timer);
-	}, [player, playing]);
+	}, [player, playing, review]);
 	if (!player)
 		return error ? (
 			<p role="alert">{error}</p>
@@ -159,7 +159,8 @@ function Transport({
 	if (review)
 		return (
 			<JoinReview
-				info={player.info}
+				player={player}
+				speed={speed}
 				selected={selected}
 				completed={completed}
 				playing={playing}

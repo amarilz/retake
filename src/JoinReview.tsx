@@ -7,11 +7,13 @@ import {
 	Square,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
-import type { TrackInfo } from "./playback";
+import { JoinWaveform } from "./JoinWaveform";
+import type { Playback } from "./playback";
 import { blockTime, clock } from "./timeline";
 
 export function JoinReview({
-	info,
+	player,
+	speed,
 	selected,
 	completed,
 	playing,
@@ -19,7 +21,8 @@ export function JoinReview({
 	toggle,
 	stop,
 }: {
-	info: TrackInfo;
+	player: Playback;
+	speed: number;
 	selected: number;
 	completed: Set<number>;
 	playing: boolean;
@@ -27,13 +30,17 @@ export function JoinReview({
 	toggle: () => void;
 	stop: () => void;
 }) {
-	const { joins, rate } = info;
+	const { joins, rate } = player.info;
 	const join = joins[selected];
 	const reason = join.retake
 		? join.pause
 			? "Retake + Pause"
 			: "Retake"
 		: "Pause";
+	const panel = useRef<HTMLElement>(null);
+	useEffect(() => {
+		panel.current?.scrollIntoView?.({ block: "nearest" });
+	}, []);
 	const rail = useRef<HTMLFieldSetElement>(null);
 	useEffect(() => {
 		const row = rail.current;
@@ -43,7 +50,7 @@ export function JoinReview({
 				item.offsetLeft - (row.clientWidth - item.offsetWidth) / 2;
 	}, [selected]);
 	return (
-		<section aria-label="Join review" className="join-review">
+		<section ref={panel} aria-label="Join review" className="join-review">
 			<div className="flex items-center justify-between gap-2">
 				<strong aria-live="polite">
 					Join {selected + 1} of {joins.length}
@@ -79,6 +86,13 @@ export function JoinReview({
 					{clock((join.frame * 1000) / rate, true)}
 				</span>
 			</div>
+			<JoinWaveform
+				key={selected}
+				player={player}
+				playing={playing}
+				index={selected}
+				speed={speed}
+			/>
 			<div className="join-actions">
 				<button
 					type="button"

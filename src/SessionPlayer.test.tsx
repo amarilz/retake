@@ -13,6 +13,7 @@ import { SessionPlayer } from "./SessionPlayer";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const audio = vi.hoisted(() => ({
+	position: 0,
 	play: vi.fn(),
 	setSpeed: vi.fn(),
 	pause: vi.fn(() => 123),
@@ -24,6 +25,9 @@ vi.mock("./playback", () => ({
 			public id: number,
 			public info: TrackInfo,
 		) {}
+		get position() {
+			return audio.position;
+		}
 		play = audio.play;
 		setSpeed = audio.setSpeed;
 		pause = audio.pause;
@@ -34,7 +38,12 @@ const call = vi.mocked(invoke);
 const info = { rate: 100, channels: 1, frames: 5000, joins: [] };
 beforeEach(() => {
 	vi.clearAllMocks();
-	call.mockResolvedValue([1, info]);
+	audio.position = 0;
+	call.mockImplementation(async (command) =>
+		command === "review_waveforms"
+			? { before: [0.5], cut: [0.3], after: [0.8] }
+			: [1, info],
+	);
 });
 afterEach(cleanup);
 function click(name: string) {
@@ -201,4 +210,74 @@ it("defaults to normal speed and keeps the selected speed across tracks", async 
 	click("RAW");
 	await screen.findByLabelText("Seek");
 	expect(audio.setSpeed).toHaveBeenCalledWith(1.5);
+});
+
+it("jumps over the red RAW reference at the Clean frame and follows playback speed", async () => {
+	await withJoins();
+	let tick: FrameRequestCallback = () => {};
+	const raf = vi
+		.spyOn(window, "requestAnimationFrame")
+		.mockImplementation((cb) => {
+			tick = cb;
+			return 1;
+		});
+	try {
+		click("Review");
+		await act(async () => {});
+		expect(call).toHaveBeenCalledWith("review_waveforms", { id: 7, index: 0 });
+		expect(
+			screen.getByText("Skipped").parentElement?.querySelector("path"),
+		).toBeTruthy();
+		expect(screen.getByText("Join in 1.0 s")).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("Playback speed"), {
+			target: { value: "2" },
+		});
+		expect(screen.getByText("Join in 0.5 s")).toBeTruthy();
+		const head = document.querySelector<HTMLElement>(".join-playhead");
+		const advance = (frame: number) =>
+			act(() => {
+				audio.position = frame;
+				tick(0);
+			});
+		advance(99);
+		expect(Number.parseFloat(head?.style.left ?? "")).toBeLessThan(38);
+		advance(100);
+		expect(head?.style.left).toBe("62%");
+		expect(screen.getByText("JOIN")).toBeTruthy();
+		advance(200);
+		expect(screen.getByText("After join")).toBeTruthy();
+		click("Next");
+		expect(screen.queryByText("Skipped")).toBeNull();
+		advance(2000);
+		expect(
+			document.querySelector<HTMLElement>(".join-playhead")?.style.left,
+		).toBe("50%");
+		expect(audio.play).toHaveBeenLastCalledWith(
+			1700,
+			2300,
+			expect.any(Function),
+		);
+	} finally {
+		raf.mockRestore();
+	}
+});
+
+it("ignores late waveform responses and keeps Clean playback available on a read error", async () => {
+	await withJoins();
+	let resolve!: (value: unknown) => void;
+	call.mockReturnValueOnce(
+		new Promise((done) => {
+			resolve = done;
+		}),
+	);
+	click("Review");
+	call.mockRejectedValueOnce("Unavailable");
+	click("Next");
+	await screen.findByText(/Waveform unavailable/);
+	await act(async () => resolve({ before: [1], cut: [1], after: [1] }));
+	expect(screen.getByText(/Waveform unavailable/)).toBeTruthy();
+	expect(screen.getByText("Join 2 of 3")).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Pause audio" })).toBeTruthy();
+	click("Stop Review");
+	expect(screen.getByLabelText("Seek")).toBeTruthy();
 });
