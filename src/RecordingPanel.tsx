@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ReadingBlocks } from "./ReadingBlocks";
 import { Controls, Statistics } from "./RecorderControls";
 import { Signal } from "./Signal";
 import { useShortcuts } from "./shortcuts";
@@ -119,6 +120,11 @@ export function RecordingPanel({ raw }: Props) {
 				</p>
 			)}
 			<footer>
+				<ReadingBlocks
+					session={session}
+					rate={reading.rate}
+					removed={flash ? (last ?? undefined) : undefined}
+				/>
 				<div className="feedback" aria-live="polite">
 					{focused && message}
 					{!focused && (
