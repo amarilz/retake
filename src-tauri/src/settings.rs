@@ -29,12 +29,17 @@ pub fn root<R: Runtime>(app: &AppHandle<R>, prefs: &Preferences) -> Result<PathB
     match &prefs.folder {
         Some(path) if path.is_dir() => Ok(path.clone()),
         Some(_) => Err("Recording folder is unavailable. Choose a folder in Settings.".into()),
-        None => Ok(app
-            .path()
-            .audio_dir()
-            .map_err(|e| e.to_string())?
-            .join("Retake")),
+        None => default_root(app.path().audio_dir().ok(), app.path().home_dir().ok()),
     }
+}
+
+/// Linux reports a music folder only when xdg-user-dirs configures one, so
+/// fall back to its default, `~/Music`.
+fn default_root(music: Option<PathBuf>, home: Option<PathBuf>) -> Result<PathBuf, String> {
+    music
+        .or_else(|| home.map(|home| home.join("Music")))
+        .map(|music| music.join("Retake"))
+        .ok_or_else(|| "No music folder found. Choose a folder in Settings.".into())
 }
 
 #[tauri::command]
@@ -86,10 +91,29 @@ mod tests {
         let app = crate::configure(tauri::test::mock_builder())
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
+        let music = app
+            .path()
+            .audio_dir()
+            .or_else(|_| app.path().home_dir().map(|home| home.join("Music")))
+            .unwrap();
         assert_eq!(
             root(app.handle(), &Preferences::default()).unwrap(),
-            app.path().audio_dir().unwrap().join("Retake")
+            music.join("Retake")
         );
+    }
+
+    #[test]
+    fn default_library_falls_back_to_the_home_music_folder() {
+        let (music, home) = (PathBuf::from("/m/Music"), PathBuf::from("/home/u"));
+        assert_eq!(
+            default_root(Some(music.clone()), Some(home.clone())).unwrap(),
+            music.join("Retake")
+        );
+        assert_eq!(
+            default_root(None, Some(home)).unwrap(),
+            PathBuf::from("/home/u/Music/Retake")
+        );
+        assert!(default_root(None, None).is_err());
     }
 
     #[test]
