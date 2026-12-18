@@ -51,6 +51,8 @@ npm run build
 
 ## Build and open the macOS app
 
+To change the release version, edit only [VERSION](VERSION) using `major.minor.patch`. The npm build and Tauri commands sync the manifests and lockfiles automatically. Run `npm run sync-version` before using Cargo directly after a version change.
+
 ```sh
 npm run tauri -- build --bundles app
 open target/release/bundle/macos/Retake.app

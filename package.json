@@ -4,13 +4,18 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "sync-version": "node scripts/sync-version.mjs",
+    "pretauri": "npm run sync-version",
+    "prebuild": "npm run sync-version",
+    "predev": "npm run sync-version",
+    "pretest": "npm run sync-version",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:all": "npm test && cargo test --locked --workspace && npm run test:long",
     "test:long": "cargo test --release --locked -p retake-core --lib two_hour_recording -- --ignored --nocapture",
     "tauri": "tauri",
-    "lint": "biome check src vite.config.ts"
+    "lint": "biome check src scripts vite.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
