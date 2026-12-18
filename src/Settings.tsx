@@ -1,0 +1,151 @@
+import { invoke } from "@tauri-apps/api/core";
+import { FolderOpen, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import {
+	type Bindings,
+	defaults,
+	normalizeKey,
+	type Preferences,
+} from "./preferences";
+
+const actions: [keyof Bindings, string][] = [
+	["extended", "Extended Retake"],
+	["retake", "Retake"],
+	["checkpoint", "Checkpoint"],
+	["pause", "Pause / Resume"],
+];
+type Props = {
+	value: Preferences;
+	onSave: (settings: Preferences) => void;
+	busy: boolean;
+	setBusy: (value: boolean) => void;
+};
+
+export function Settings({ value, onSave, busy, setBusy }: Props) {
+	const [draft, setDraft] = useState(value);
+	const [message, setMessage] = useState("");
+	const [error, setError] = useState("");
+	const keys = Object.values(draft.bindings).map(normalizeKey);
+	const duplicate = new Set(keys).size !== keys.length;
+	function change(patch: Partial<Preferences>) {
+		setDraft({ ...draft, ...patch });
+		setMessage("");
+		setError("");
+	}
+	async function save(settings: Preferences) {
+		if (busy) return;
+		setBusy(true);
+		setError("");
+		setMessage("");
+		try {
+			const saved = await invoke<Preferences>("save_preferences", {
+				preferences: { ...settings, device: value.device },
+			});
+			setDraft(saved);
+			onSave(saved);
+			setMessage(
+				settings === defaults ? "Defaults restored" : "Settings saved",
+			);
+		} catch (e) {
+			setError(String(e));
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function choose() {
+		setBusy(true);
+		try {
+			const folder = await invoke<string | null>("choose_recording_folder");
+			if (folder) change({ folder });
+		} catch (e) {
+			setError(String(e));
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<main className="settings">
+			<form
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (!duplicate) void save(draft);
+				}}
+			>
+				<div className="settings-heading">
+					<h1>Settings</h1>
+					<button type="button" disabled={busy} onClick={() => save(defaults)}>
+						<RotateCcw size={14} />
+						Restore Defaults
+					</button>
+				</div>
+				<fieldset disabled={busy}>
+					<section>
+						<h2>Recording folder</h2>
+						<div className="settings-line">
+							<span>{draft.folder ?? "~/Music/Retake"}</span>
+							<button type="button" onClick={choose}>
+								<FolderOpen size={15} />
+								Choose Folder
+							</button>
+							{draft.folder && (
+								<button type="button" onClick={() => change({ folder: null })}>
+									Use Default
+								</button>
+							)}
+						</div>
+						<p>
+							Changing folders updates Sessions and leaves existing files in
+							place.
+						</p>
+					</section>
+					<section>
+						<h2>Recorder shortcuts</h2>
+						<p>Focus a shortcut and press a character or Space.</p>
+						<div className="options shortcuts">
+							{actions.map(([key, label]) => (
+								<label key={key}>
+									{label}
+									<input
+										readOnly
+										value={draft.bindings[key]}
+										onKeyDown={(e) => {
+											if (e.key === "Tab" || e.key === "Escape") return;
+											e.preventDefault();
+											if (e.repeat || e.nativeEvent.isComposing) return;
+											if (
+												e.altKey ||
+												e.ctrlKey ||
+												e.metaKey ||
+												e.shiftKey ||
+												[...e.key].length !== 1
+											) {
+												setError(
+													"Use a single character or Space without modifiers.",
+												);
+												setMessage("");
+												return;
+											}
+											change({
+												bindings: {
+													...draft.bindings,
+													[key]: normalizeKey(e.key),
+												},
+											});
+										}}
+									/>
+								</label>
+							))}
+						</div>
+						{duplicate && <p role="alert">Each shortcut must be unique.</p>}
+					</section>
+				</fieldset>
+				<div className="settings-actions">
+					{error ? <p role="alert">{error}</p> : <p role="status">{message}</p>}
+					<button type="submit" disabled={busy || duplicate}>
+						Save Settings
+					</button>
+				</div>
+			</form>
+		</main>
+	);
+}
