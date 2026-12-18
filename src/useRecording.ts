@@ -4,7 +4,7 @@ import type { Preview, Span } from "./preview";
 import type { Reading } from "./useMicrophone";
 
 type Edit = "checkpoint" | "retake" | "extended";
-type Outcome =
+export type Outcome =
 	| { status: "saved"; path: string; warning: string | null }
 	| { status: "empty" | "cancelled" }
 	| { status: "failed"; message: string }
@@ -137,10 +137,8 @@ export function useRecording(ready: boolean) {
 		setBusy(true);
 		setError("");
 		try {
-			const result = await invoke<Outcome | null>("export_command", { action });
-			if (action === "cancel")
-				setSnapshot({ ...snapshot, export: { status: "cancelled" } });
-			else if (result) setSnapshot({ ...snapshot, export: result });
+			const result = await resolveExport(action);
+			if (result) setSnapshot({ ...snapshot, export: result });
 		} catch (e) {
 			setError(String(e));
 		} finally {
@@ -163,4 +161,11 @@ export function useRecording(ready: boolean) {
 			setError("");
 		},
 	};
+}
+
+export async function resolveExport(
+	action: ExportAction,
+): Promise<Outcome | null> {
+	const result = await invoke<Outcome | null>("export_command", { action });
+	return action === "cancel" ? { status: "cancelled" } : result;
 }

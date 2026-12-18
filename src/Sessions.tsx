@@ -1,7 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, FolderOpen, Pencil, RefreshCw } from "lucide-react";
+import {
+	ArrowLeft,
+	Download,
+	FolderOpen,
+	Pencil,
+	RefreshCw,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { ExportResult } from "./ExportResult";
 import { clock } from "./preview";
+import { type ExportAction, type Outcome, resolveExport } from "./useRecording";
 
 type Entry = {
 	folder: string;
@@ -19,12 +27,37 @@ const date = new Intl.DateTimeFormat("en", {
 	timeStyle: "short",
 });
 
-export function Sessions({ back }: { back: () => void }) {
+export function Sessions({
+	back,
+	onBusy,
+}: {
+	back: () => void;
+	onBusy?: (busy: boolean) => void;
+}) {
 	const [entries, setEntries] = useState<Entry[]>([]);
 
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
-	const [busy, setBusy] = useState(false);
+	const [busy, setWorking] = useState(false);
+	const [exportFolder, setExportFolder] = useState("");
+	const [outcome, setOutcome] = useState<Outcome | null>(null);
+	function setBusy(value: boolean) {
+		setWorking(value);
+		onBusy?.(value);
+	}
+	async function recover(action: ExportAction) {
+		if (busy) return;
+		setBusy(true);
+		setError("");
+		try {
+			const result = await resolveExport(action);
+			if (result) setOutcome(result);
+		} catch (e) {
+			setError(String(e));
+		} finally {
+			setBusy(false);
+		}
+	}
 	const [editing, setEditing] = useState("");
 	const [title, setTitle] = useState("");
 	useEffect(() => {
@@ -45,15 +78,21 @@ export function Sessions({ back }: { back: () => void }) {
 			current = false;
 		};
 	}, [loading]);
-	async function command(folder: string, action: "open" | "rename") {
+	async function command(folder: string, action: "open" | "rename" | "export") {
 		setBusy(true);
 		setError("");
 		try {
-			await invoke("session_command", {
+			if (action === "export") {
+				setExportFolder(folder);
+				setOutcome(null);
+				setEditing("");
+			}
+			const result = await invoke<Outcome | null>("session_command", {
 				folder,
 				action,
 				...(action === "rename" ? { title: title.trim() } : {}),
 			});
+			if (action === "export") setOutcome(result ?? { status: "cancelled" });
 			if (action === "rename") {
 				setEntries((rows) =>
 					rows.map((row) =>
@@ -77,6 +116,8 @@ export function Sessions({ back }: { back: () => void }) {
 					disabled={loading || busy}
 					onClick={() => {
 						setEditing("");
+						setOutcome(null);
+						setExportFolder("");
 						setLoading(true);
 					}}
 				>
@@ -146,8 +187,28 @@ export function Sessions({ back }: { back: () => void }) {
 										Rename
 									</button>
 								)}
+								<button
+									className="export-clean"
+									type="button"
+									disabled={busy || !row.can_export}
+									onClick={() => command(row.folder, "export")}
+								>
+									<Download size={15} />
+									Export Clean
+								</button>
 							</div>
 						</div>
+						{exportFolder === row.folder && (
+							<div className="mt-3">
+								{busy && !outcome && <p role="status">Exporting…</p>}
+								<ExportResult
+									result={outcome}
+									busy={busy}
+									error={error}
+									recover={recover}
+								/>
+							</div>
+						)}
 						{editing === row.folder && (
 							<form
 								className="flex gap-2 mt-4"
@@ -178,7 +239,7 @@ export function Sessions({ back }: { back: () => void }) {
 					</article>
 				))
 			)}
-			<button type="button" onClick={back}>
+			<button type="button" disabled={busy} onClick={back}>
 				<ArrowLeft size={15} />
 				Back to Recorder
 			</button>

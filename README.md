@@ -28,7 +28,7 @@ The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri
 
 ## Desktop app on macOS
 
-Milestone 6 exports a Clean WAV automatically when recording stops. **Try Controls** simulates the same controls without opening the microphone. Sessions and Settings are placeholders. Session history and manual re-export are planned for milestone 7.
+Milestone 7 adds session history and manual Clean WAV export. **Try Controls** simulates recording without opening the microphone. Playback and join review are planned for milestone 8. Settings remain a placeholder.
 
 Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
 
@@ -95,3 +95,11 @@ Each accepted edit updates `session.json`. Schema version 2 stores confirmed blo
 - Checkpoints leave the samples unchanged. Retake and pause joins use short fades of up to 7 ms per side, clamped to the available audio. Retake fades adapt to nearby quiet frames. No silence is inserted. The join map in `session.json` uses Clean frame positions and records both reasons when a pause and retake coincide.
 - An existing destination offers **Cancel**, **Keep Both** (a numbered filename) and **Replace**. The app renders to a temporary file in the destination folder and checks the format and duration before publishing.
 - On **Export Failed**, use **Open Folder** to inspect the session, **Choose Destination** to save a separate WAV on macOS, or **Retry** to try the current destination again. The app never retries automatically. A successful retry after **Stop and Save** completes the quit request. **Cancel** abandons that request.
+
+### Session history and manual export
+
+Open **Sessions** to scan `~/Music/Retake Studio` on macOS. Sessions appear newest first with their recording date, RAW and Clean durations, retake count and status. **Refresh** scans again. Restore an archive by copying its whole session directory directly under the recording root, including `session.json` and the original RAW file. The directory itself can have a different name.
+
+- **Open Folder** reveals the session directory. **Rename** updates the display title and the suggested filename for future exports. Existing files and folder names stay unchanged.
+- **Export Clean** rebuilds a WAV from the original RAW and saved edits. Choose a filename and destination in the macOS save panel. Existing files offer **Cancel**, **Keep Both** or **Replace**. A separate copy leaves the session's original Clean reference intact.
+- **RAW only** and **Clean unavailable** can still be exported if retained audio exists. **No clean audio**, **Interrupted** and **Damaged** entries cannot be exported. A damaged entry shows its own error without hiding the other sessions.

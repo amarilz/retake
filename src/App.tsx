@@ -21,6 +21,7 @@ const pages = [
 
 export function App() {
 	const [connection, setConnection] = useState("Connecting…");
+	const [libraryBusy, setLibraryBusy] = useState(false);
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
 	const { session: preview, dispatch, feedback } = usePreview();
@@ -56,7 +57,7 @@ export function App() {
 							type="button"
 							key={label}
 							aria-current={page === label ? "page" : undefined}
-							disabled={locked && label !== "Recorder"}
+							disabled={libraryBusy || (locked && label !== "Recorder")}
 							onClick={() => setPage(label)}
 						>
 							<Icon size={16} />
@@ -68,7 +69,7 @@ export function App() {
 			{raw.active ? (
 				<RecordingPanel raw={raw} />
 			) : page === "Sessions" ? (
-				<Sessions back={() => setPage("Recorder")} />
+				<Sessions onBusy={setLibraryBusy} back={() => setPage("Recorder")} />
 			) : page !== "Recorder" ? (
 				<main className="empty">
 					<h1>{page}</h1>
@@ -153,7 +154,14 @@ export function App() {
 										{raw.error}
 									</p>
 								)}
-								{saved && <ExportResult raw={raw} />}
+								{saved && (
+									<ExportResult
+										result={recorded?.export}
+										busy={raw.busy}
+										error={raw.error}
+										recover={raw.recover}
+									/>
+								)}
 								{raw.snapshot?.phase === "stopped" && !testing && (
 									<p className="raw-path">
 										Saved RAW · {raw.snapshot.path} ·{" "}

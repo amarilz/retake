@@ -574,3 +574,7 @@ dialog p {
 .library input {
 	color: white;
 }
+.library .export-clean {
+	color: var(--green);
+	border-color: #33594b;
+}

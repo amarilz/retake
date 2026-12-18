@@ -76,3 +76,62 @@ it("renames by folder and keeps the previous title on failure", async () => {
 		title: "New title",
 	});
 });
+
+it.each([
+	["Cancel", "cancel"],
+	["Keep Both", "keep"],
+	["Replace", "replace"],
+])("resolves a manual conflict with %s", async (label, action) => {
+	HTMLDialogElement.prototype.showModal = function () {
+		this.open = true;
+	};
+	call
+		.mockResolvedValueOnce([row])
+		.mockResolvedValueOnce({ status: "conflict", path: "Copy.wav" })
+		.mockResolvedValueOnce(
+			action === "cancel" ? null : { status: "saved", path: "Selected.wav" },
+		);
+	render(<Sessions back={() => {}} />);
+	await screen.findByText("Episode");
+	click("Export Clean");
+	await screen.findByText("File already exists");
+	expect(call).toHaveBeenCalledWith("session_command", {
+		folder: "copied",
+		action: "export",
+	});
+	click(label);
+	await screen.findByText(
+		action === "cancel"
+			? "Clean export cancelled"
+			: /Saved Clean · Selected.wav/,
+	);
+	expect(call).toHaveBeenLastCalledWith("export_command", { action });
+});
+it("disables empty exports and accepts cancellation in the native picker", async () => {
+	call
+		.mockResolvedValueOnce([
+			row,
+			{
+				...row,
+				folder: "none",
+				title: "Empty",
+				status: "No clean audio",
+				can_export: false,
+			},
+		])
+		.mockResolvedValueOnce(null);
+	render(<Sessions back={() => {}} />);
+	await screen.findByText("Episode");
+	expect(
+		within(screen.getByRole("article", { name: "Empty" }))
+			.getByText("Export Clean")
+			.hasAttribute("disabled"),
+	).toBe(true);
+	fireEvent.click(
+		within(screen.getByRole("article", { name: "Episode" })).getByText(
+			"Export Clean",
+		),
+	);
+	await screen.findByText("Clean export cancelled");
+	expect(call).toHaveBeenCalledTimes(2);
+});

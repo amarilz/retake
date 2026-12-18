@@ -1,12 +1,17 @@
 import { useEffect, useRef } from "react";
-import type { ExportAction, useRecording } from "./useRecording";
+import type { ExportAction, Outcome } from "./useRecording";
 
 export function ExportResult({
-	raw,
+	result,
+	busy,
+	error,
+	recover,
 }: {
-	raw: ReturnType<typeof useRecording>;
+	result: Outcome | null | undefined;
+	busy: boolean;
+	error: string;
+	recover: (action: ExportAction) => Promise<void>;
 }) {
-	const result = raw.snapshot?.export;
 	const dialog = useRef<HTMLDialogElement>(null);
 	const conflict = result?.status === "conflict";
 	const needsAction = conflict || result?.status === "failed";
@@ -36,11 +41,7 @@ export function ExportResult({
 			</>
 		);
 	const button = (action: ExportAction, label: string) => (
-		<button
-			type="button"
-			disabled={raw.busy}
-			onClick={() => raw.recover(action)}
-		>
+		<button type="button" disabled={busy} onClick={() => recover(action)}>
 			{label}
 		</button>
 	);
@@ -51,11 +52,11 @@ export function ExportResult({
 			className="w-lg"
 			onCancel={(e) => {
 				e.preventDefault();
-				void raw.recover("cancel");
+				void recover("cancel");
 			}}
 		>
 			<h2 id="export-heading">
-				{raw.busy
+				{busy
 					? "Exporting…"
 					: conflict
 						? "File already exists"
@@ -69,7 +70,7 @@ export function ExportResult({
 						: null}
 			</p>
 			<p>Your RAW recording is saved.</p>
-			{raw.error && <p role="alert">{raw.error}</p>}
+			{error && <p role="alert">{error}</p>}
 			<div className="flex flex-wrap gap-2">
 				{button("cancel", "Cancel")}
 				{conflict ? (
