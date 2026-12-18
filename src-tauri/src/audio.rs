@@ -103,17 +103,13 @@ pub async fn list_inputs() -> Result<Vec<Input>, String> {
 }
 
 #[tauri::command]
-pub async fn start_monitor<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    audio: State<'_, Audio>,
-    id: String,
-) -> Result<(), String> {
+pub async fn start_monitor(audio: State<'_, Audio>, id: String) -> Result<(), String> {
     let generation = audio.0.lock().map_err(|_| "Audio unavailable")?.generation;
     #[cfg(target_os = "macos")]
     tauri::async_runtime::spawn_blocking(permission)
         .await
         .map_err(|e| e.to_string())??;
-    audio.open(generation, id, (&settings::load_preferences(app)?).into())
+    audio.open(generation, id, input::DEFAULT_INPUT)
 }
 
 #[tauri::command]
@@ -211,7 +207,7 @@ pub async fn start_recording<R: tauri::Runtime>(
                 return Err("Microphone already active".into());
             }
             audio.1.set(ACTIVE);
-            match Recording::start_with(root, title, id, &prefs) {
+            match Recording::start(root, title, id) {
                 Ok(worker) => {
                     *audio.2.lock().map_err(|_| "Edit queue unavailable")? =
                         Some(worker.editor.clone());
@@ -479,14 +475,7 @@ mod tests {
         audio.reset().unwrap();
         assert_eq!(
             audio
-                .open(
-                    pending,
-                    "unavailable".into(),
-                    input::InputFormat {
-                        rate: 48000,
-                        channels: 1
-                    }
-                )
+                .open(pending, "unavailable".into(), input::DEFAULT_INPUT)
                 .unwrap_err(),
             "Microphone request cancelled"
         );

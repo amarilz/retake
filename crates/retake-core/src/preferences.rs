@@ -16,8 +16,6 @@ pub struct Bindings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preferences {
     pub device: String,
-    pub rate: u32,
-    pub channels: u16,
     pub folder: Option<PathBuf>,
     pub bindings: Bindings,
 }
@@ -26,8 +24,6 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             device: String::new(),
-            rate: 48000,
-            channels: 1,
             folder: None,
             bindings: Bindings {
                 extended: "A".into(),
@@ -41,9 +37,6 @@ impl Default for Preferences {
 
 impl Preferences {
     fn validate(&self) -> Result<(), String> {
-        if self.rate == 0 || self.channels == 0 || self.channels > 256 {
-            return Err("Invalid audio settings".into());
-        }
         if self.folder.as_ref().is_some_and(|p| !p.is_absolute()) {
             return Err("Choose an absolute recording folder".into());
         }
@@ -99,12 +92,16 @@ mod tests {
     fn legacy_review_settings_are_ignored_without_losing_the_device() {
         let dir = tempfile::tempdir().unwrap();
         let mut old = serde_json::to_value(Preferences::default()).unwrap();
+        old["rate"] = 96000.into();
+        old["channels"] = 2.into();
         old["device"] = "mic".into();
         old["fade_ms"] = 42.into();
         old["radius_seconds"] = 8.into();
         fs::write(dir.path().join("preferences.json"), old.to_string()).unwrap();
         let prefs = Preferences::load(dir.path()).unwrap();
         assert_eq!(prefs.device, "mic");
+        let saved = serde_json::to_value(&prefs).unwrap();
+        assert!(saved.get("rate").is_none() && saved.get("channels").is_none());
         assert!(
             serde_json::to_value(&prefs)
                 .unwrap()
@@ -129,8 +126,6 @@ mod tests {
         assert_eq!(Preferences::load(dir.path()).unwrap(), defaults);
         let mut prefs = Preferences {
             device: "external".into(),
-            rate: 44100,
-            channels: 2,
             folder: Some(root.path().into()),
             ..defaults.clone()
         };

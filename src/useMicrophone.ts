@@ -1,8 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+export type WavFormat = {
+	rate: number;
+	channels: number;
+	bits: number;
+	fallback: boolean;
+};
+export function wavLabel(wav?: WavFormat | null) {
+	if (!wav) return "WAV format unavailable";
+	const layout =
+		wav.channels === 1
+			? "Mono"
+			: wav.channels === 2
+				? "Stereo"
+				: `${wav.channels} ch`;
+	return `${wav.fallback ? "Fallback · " : ""}${wav.rate / 1000} kHz · ${layout} · ${wav.bits}-bit PCM`;
+}
 export type Device = {
-	formats?: { rate: number; channels: number }[];
+	wav: WavFormat | null;
 	id: string;
 	name: string;
 	is_default: boolean;

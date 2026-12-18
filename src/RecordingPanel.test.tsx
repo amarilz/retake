@@ -14,6 +14,7 @@ import { defaults } from "./preferences";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
 const snapshot = {
+	wav: { rate: 48000, channels: 1, bits: 24, fallback: false },
 	remaining_seconds: 7200,
 	capacity_limit: "WAV size",
 	title: "Episode",
@@ -105,6 +106,7 @@ it("records with the selected device and acknowledges Stop only after finalizati
 	});
 	click("Start Recording");
 	await screen.findByText("Recording");
+	expect(screen.getByText(/48 kHz · Mono · 24-bit PCM/)).toBeTruthy();
 	expect(call).toHaveBeenCalledWith("start_recording", {
 		id: "earpods",
 		title: "Episode",

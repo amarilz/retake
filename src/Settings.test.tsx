@@ -12,9 +12,13 @@ const devices = [
 		id: "internal",
 		name: "Internal",
 		is_default: true,
-		formats: [{ rate: 48000, channels: 1 }],
+		wav: { rate: 48000, channels: 1, bits: 24, fallback: false },
 	},
-	{ id: "jack", name: "Lavalier", formats: [{ rate: 44100, channels: 2 }] },
+	{
+		id: "jack",
+		name: "Lavalier",
+		wav: { rate: 44100, channels: 2, bits: 24, fallback: true },
+	},
 ];
 function click(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
@@ -45,9 +49,12 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 });
-it("saves supported formats and folder and applies the new bindings", async () => {
+it("saves the device and folder and applies the new bindings", async () => {
 	change("Microphone", "jack");
-	change("Preferred format", "0");
+	expect(screen.queryByLabelText("Preferred format")).toBeNull();
+	expect(
+		screen.getByText("Fallback · 44.1 kHz · Stereo · 24-bit PCM"),
+	).toBeTruthy();
 	click("Choose Folder");
 	await screen.findByText("/Volumes/Audio");
 	expect(screen.queryByLabelText("Join fade (ms)")).toBeNull();
@@ -60,8 +67,6 @@ it("saves supported formats and folder and applies the new bindings", async () =
 		preferences: {
 			...defaults,
 			device: "jack",
-			rate: 44100,
-			channels: 2,
 			folder: "/Volumes/Audio",
 			bindings: { ...defaults.bindings, checkpoint: "K" },
 		},
@@ -69,6 +74,9 @@ it("saves supported formats and folder and applies the new bindings", async () =
 	click("Sessions");
 	await screen.findByText("No sessions yet");
 	click("Recorder");
+	expect(
+		screen.getByText("Fallback · 44.1 kHz · Stereo · 24-bit PCM"),
+	).toBeTruthy();
 	expect((screen.getByLabelText("Microphone") as HTMLSelectElement).value).toBe(
 		"jack",
 	);

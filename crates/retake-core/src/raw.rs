@@ -9,6 +9,28 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const WAV_BITS: u16 = 24;
+
+#[derive(Debug, Serialize)]
+pub struct WavFormat {
+    pub rate: u32,
+    pub channels: u16,
+    pub bits: u16,
+    pub fallback: bool,
+}
+
+impl WavFormat {
+    pub(crate) fn new(rate: u32, channels: u16) -> Self {
+        let preferred = crate::input::DEFAULT_INPUT;
+        Self {
+            rate,
+            channels,
+            bits: WAV_BITS,
+            fallback: rate != preferred.rate || channels != preferred.channels,
+        }
+    }
+}
+
 pub(crate) const MAX_DATA_BYTES: u64 = u32::MAX as u64 - 128;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -108,7 +130,7 @@ impl Raw {
         let spec = WavSpec {
             channels,
             sample_rate: rate,
-            bits_per_sample: 24,
+            bits_per_sample: WAV_BITS,
             sample_format: SampleFormat::Int,
         };
         let writer =
@@ -122,7 +144,7 @@ impl Raw {
             raw_file,
             sample_rate: rate,
             channels,
-            bits_per_sample: 24,
+            bits_per_sample: WAV_BITS,
             total_frames: 0,
             phase: Phase::Recording,
             pause_boundaries: vec![],

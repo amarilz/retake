@@ -3,6 +3,7 @@ import { Controls, Statistics } from "./RecorderControls";
 import { Signal } from "./Signal";
 import { useShortcuts } from "./shortcuts";
 import { type Action, clock } from "./timeline";
+import { wavLabel } from "./useMicrophone";
 import { timeline, type useRecording } from "./useRecording";
 
 type Props = { raw: ReturnType<typeof useRecording> };
@@ -79,8 +80,8 @@ export function RecordingPanel({ raw }: Props) {
 			<div className="session">
 				<h1 title={path}>{title}</h1>
 				<span className="session-format">
-					RAW · 24-bit PCM · {clock(snapshot.remaining_seconds * 1000, true)}{" "}
-					remaining
+					{wavLabel(snapshot.wav)} ·{" "}
+					{clock(snapshot.remaining_seconds * 1000, true)} remaining
 				</span>
 			</div>
 			<div className="time">

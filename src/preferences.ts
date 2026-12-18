@@ -1,8 +1,6 @@
 export const defaults = {
 	device: "",
 	folder: null as string | null,
-	rate: 48000,
-	channels: 1,
 	bindings: { extended: "A", retake: "S", checkpoint: "D", pause: "Space" },
 };
 export type Preferences = typeof defaults;

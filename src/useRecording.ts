@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Span, Timeline } from "./timeline";
-import type { Reading } from "./useMicrophone";
+import type { Reading, WavFormat } from "./useMicrophone";
 
 type Edit = "checkpoint" | "retake" | "extended";
 export type Outcome =
@@ -12,6 +12,7 @@ export type Outcome =
 export type ExportAction =
 	"retry" | "choose" | "open" | "replace" | "keep" | "cancel";
 type Snapshot = {
+	wav: WavFormat;
 	input_ready: boolean | null;
 	remaining_seconds: number;
 	capacity_limit: string;

@@ -15,7 +15,7 @@ use std::sync::{
 
 #[derive(Serialize)]
 pub struct Input {
-    pub formats: Vec<InputFormat>,
+    pub wav: Option<crate::raw::WavFormat>,
     pub id: String,
     pub name: String,
     pub is_default: bool,
@@ -29,10 +29,13 @@ pub fn inputs() -> Result<Vec<Input>, String> {
         .filter_map(|device| {
             let id = device.id().ok()?;
             Some(Input {
-                formats: device
+                wav: device
                     .supported_input_configs()
-                    .map(formats)
-                    .unwrap_or_default(),
+                    .ok()
+                    .and_then(|ranges| choose(ranges, DEFAULT_INPUT))
+                    .map(|config| {
+                        crate::raw::WavFormat::new(config.sample_rate(), config.channels())
+                    }),
                 is_default: Some(&id) == default.as_ref(),
                 id: id.to_string(),
                 name: device.description().ok()?.name().to_owned(),
@@ -47,14 +50,11 @@ pub struct InputFormat {
     pub rate: u32,
 }
 
-impl From<&crate::preferences::Preferences> for InputFormat {
-    fn from(p: &crate::preferences::Preferences) -> Self {
-        Self {
-            channels: p.channels,
-            rate: p.rate,
-        }
-    }
-}
+pub const DEFAULT_INPUT: InputFormat = InputFormat {
+    rate: 48000,
+    channels: 1,
+};
+
 fn supported(r: &SupportedStreamConfigRange) -> bool {
     r.channels() > 0
         && r.min_sample_rate() > 0
@@ -62,27 +62,6 @@ fn supported(r: &SupportedStreamConfigRange) -> bool {
             r.sample_format(),
             Format::F32 | Format::F64 | Format::I16 | Format::I24 | Format::I32 | Format::U16
         )
-}
-
-fn formats(ranges: impl Iterator<Item = SupportedStreamConfigRange>) -> Vec<InputFormat> {
-    let mut options = vec![];
-    for r in ranges.filter(supported) {
-        let low = r.min_sample_rate();
-        let high = r.max_sample_rate();
-        for rate in [
-            low, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000, high,
-        ] {
-            if (low..=high).contains(&rate) {
-                options.push(InputFormat {
-                    channels: r.channels(),
-                    rate,
-                })
-            }
-        }
-    }
-    options.sort();
-    options.dedup();
-    options
 }
 
 fn choose(
@@ -360,31 +339,22 @@ mod tests {
     }
     #[test]
     fn prefers_mono_48k_and_falls_back_to_available_formats() {
-        let stereo = range(2, 44100, 44100);
         let mono = range(1, 32000, 96000);
-        let default = InputFormat {
-            channels: 1,
-            rate: 48000,
-        };
-        let preferred = InputFormat {
-            channels: 2,
-            rate: 44100,
-        };
-        let choices = formats([mono, stereo, mono].into_iter());
-        assert!(choices.contains(&preferred) && choices.contains(&default));
-        assert!(!choices.contains(&InputFormat {
-            channels: 2,
-            rate: 48000
-        }));
-        let selected = choose([mono, stereo].into_iter(), preferred).unwrap();
-        assert_eq!((selected.channels(), selected.sample_rate()), (2, 44100));
-        let selected = choose([stereo, mono].into_iter(), default).unwrap();
-        assert_eq!((selected.channels(), selected.sample_rate()), (1, 48000));
-        assert_eq!(
-            choose([stereo].into_iter(), default).unwrap().sample_rate(),
-            44100
-        );
-        assert!(choose(std::iter::empty(), default).is_none());
+        let cd = range(1, 44100, 44100);
+        let stereo = range(2, 48000, 48000);
+        for (options, expected) in [
+            (vec![stereo, mono], (1, 48000)),
+            (vec![stereo, cd, range(1, 96000, 96000)], (1, 44100)),
+            (vec![range(4, 48000, 48000), stereo], (2, 48000)),
+            (vec![range(2, 32000, 44100)], (2, 44100)),
+        ] {
+            let config = choose(options.into_iter(), DEFAULT_INPUT).unwrap();
+            assert_eq!((config.channels(), config.sample_rate()), expected);
+            let wav = crate::raw::WavFormat::new(config.sample_rate(), config.channels());
+            assert_eq!(wav.bits, 24);
+            assert_eq!(wav.fallback, expected != (1, 48000));
+        }
+        assert!(choose(std::iter::empty(), DEFAULT_INPUT).is_none());
     }
     #[test]
     fn overflow_never_publishes_partial_stereo_frames() {

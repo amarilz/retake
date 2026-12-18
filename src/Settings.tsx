@@ -7,7 +7,7 @@ import {
 	normalizeKey,
 	type Preferences,
 } from "./preferences";
-import type { Device } from "./useMicrophone";
+import { type Device, wavLabel } from "./useMicrophone";
 
 const actions: [keyof Bindings, string][] = [
 	["extended", "Extended Retake"],
@@ -40,10 +40,6 @@ export function Settings({
 	const input = draft.device
 		? devices.find((d) => d.id === draft.device)
 		: (devices.find((d) => d.is_default) ?? devices[0]);
-	const formats = input?.formats ?? [];
-	const selected = formats.findIndex(
-		(f) => f.rate === draft.rate && f.channels === draft.channels,
-	);
 	const keys = Object.values(draft.bindings).map(normalizeKey);
 	const duplicate = new Set(keys).size !== keys.length;
 	function change(patch: Partial<Preferences>) {
@@ -118,38 +114,13 @@ export function Settings({
 									))}
 								</select>
 							</label>
-							<label>
-								Preferred format
-								<select
-									value={selected}
-									disabled={!formats.length}
-									onChange={(e) => change(formats[Number(e.target.value)])}
-								>
-									{selected === -1 && (
-										<option value={-1}>
-											{draft.rate} Hz · {draft.channels} ch
-										</option>
-									)}
-									{formats.map((f, i) => (
-										<option key={`${f.rate}-${f.channels}`} value={i}>
-											{f.rate} Hz · {f.channels} ch
-										</option>
-									))}
-								</select>
-							</label>
 						</div>
 						<div className="settings-line">
 							<button type="button" onClick={refresh}>
 								<RefreshCw size={14} />
 								Refresh inputs
 							</button>
-							<p>
-								{!input
-									? "Microphone unavailable"
-									: selected === -1
-										? "Preferred format unavailable. Recorder will use the closest supported format."
-										: "24-bit PCM WAV"}
-							</p>
+							<p>{input ? wavLabel(input.wav) : "Microphone unavailable"}</p>
 						</div>
 						{deviceError && <p role="alert">{deviceError}</p>}
 						<h3>Recording folder</h3>

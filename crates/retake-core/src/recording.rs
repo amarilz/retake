@@ -23,6 +23,7 @@ use std::{
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    pub wav: crate::raw::WavFormat,
     pub input_ready: Option<bool>,
     pub remaining_seconds: u64,
     pub capacity_limit: &'static str,
@@ -106,15 +107,7 @@ pub struct Recording {
 
 impl Recording {
     pub fn start(root: PathBuf, title: String, id: String) -> Result<Self, String> {
-        Self::start_with(root, title, id, &crate::preferences::Preferences::default())
-    }
-    pub fn start_with(
-        root: PathBuf,
-        title: String,
-        id: String,
-        prefs: &crate::preferences::Preferences,
-    ) -> Result<Self, String> {
-        let mut format = prefs.into();
+        let mut format = crate::input::DEFAULT_INPUT;
         let mut original = None;
         Self::spawn(root, title, move || {
             let capture = Capture::open_matching(&id, format, original.as_ref())?;
@@ -229,6 +222,7 @@ impl Session {
     fn snapshot(&self) -> Snapshot {
         let m = self.raw.metadata();
         Snapshot {
+            wav: crate::raw::WavFormat::new(m.sample_rate, m.channels),
             input_ready: self.input_ready,
             remaining_seconds: self.budget.remaining(m) / u64::from(m.sample_rate),
             capacity_limit: self.budget.reason,

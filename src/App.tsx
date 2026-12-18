@@ -12,7 +12,7 @@ import { Settings } from "./Settings";
 import { Signal } from "./Signal";
 import { ShortcutContext } from "./shortcuts";
 import { clock, emptyTimeline } from "./timeline";
-import { useMicrophone } from "./useMicrophone";
+import { useMicrophone, wavLabel } from "./useMicrophone";
 import { timeline, useRecording } from "./useRecording";
 
 const pages = [
@@ -172,7 +172,11 @@ export function App() {
 							onChange={(e) => setName(e.target.value)}
 						/>
 						<span className="session-format">
-							{testing ? "Microphone · Temporary only" : "RAW · 24-bit PCM"}
+							{testing
+								? "Microphone · Temporary only"
+								: wavLabel(
+										mic.devices.find((device) => device.id === mic.id)?.wav,
+									)}
 						</span>
 					</div>
 					<Microphone mic={mic} />
@@ -214,7 +218,8 @@ export function App() {
 						{recorded && (
 							<p className="raw-path">
 								Saved RAW · {recorded.path} ·{" "}
-								{clock(recorded.reading.elapsed_ms, true)} {recorded.warning}
+								{clock(recorded.reading.elapsed_ms, true)} ·{" "}
+								{wavLabel(recorded.wav)} {recorded.warning}
 							</p>
 						)}
 
