@@ -2,20 +2,6 @@
 
 This document covers the remaining MVP requirements. The [README](../README.md) describes how to use the current app. See the [roadmap](ROADMAP.md) for acceptance checks.
 
-## Settings
-
-Save preferences across launches and provide **Restore Defaults**.
-
-| Preference | Expected behavior |
-| --- | --- |
-| Input and format | Remember the microphone, sample rate and channel count. Prefer mono, 48 kHz, 24-bit PCM WAV. Show the effective format and flag unavailable devices. |
-| Recording folder | Use the selected folder for new sessions and refresh **Sessions** without moving existing recordings. |
-| Shortcuts | Allow individual character keys and Space. Reject duplicate bindings and update the hints on Recorder buttons. Keep shortcuts local to the focused Recorder. |
-| Join fades | Set the fade duration for retake and pause joins. Default to 7 ms per side and shorten fades where necessary. |
-| Review radius | Set the preview duration on each side of a join. Default to three seconds and clip previews to the file boundaries. |
-
-Restore the [default shortcuts](../README.md#recorder-shortcuts) and the default recording folder when resetting preferences. Leave saved sessions intact.
-
 ## Recovery and storage
 
 - **Unexpected exit.** Offer recovery on the next launch. Keep recoverable audio, including the open take, and honor saved discard decisions. Mark the session **Recovered** and allow export. A recovered or stopped session cannot resume recording.

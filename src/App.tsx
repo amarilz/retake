@@ -8,6 +8,7 @@ import { clock, discardedTime, running } from "./preview";
 import { Controls, Statistics } from "./RecorderControls";
 import { RecordingPanel } from "./RecordingPanel";
 import { Sessions } from "./Sessions";
+import { Settings } from "./Settings";
 import { Signal } from "./Signal";
 import { ShortcutContext, useShortcuts } from "./shortcuts";
 import { useMicrophone } from "./useMicrophone";
@@ -24,7 +25,7 @@ export function App() {
 	const [preferences, setPreferences] = useState(defaults);
 	const [settingsError, setSettingsError] = useState("");
 	const [connection, setConnection] = useState("Connecting…");
-	const [libraryBusy, setLibraryBusy] = useState(false);
+	const [pageBusy, setPageBusy] = useState(false);
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
 	const { session: preview, dispatch, feedback } = usePreview();
@@ -69,7 +70,11 @@ export function App() {
 							type="button"
 							key={label}
 							aria-current={page === label ? "page" : undefined}
-							disabled={libraryBusy || (locked && label !== "Recorder")}
+							disabled={
+								connection === "Connecting…" ||
+								pageBusy ||
+								(locked && label !== "Recorder")
+							}
 							onClick={() => setPage(label)}
 						>
 							<Icon size={16} />
@@ -87,15 +92,22 @@ export function App() {
 			{raw.active ? (
 				<RecordingPanel raw={raw} />
 			) : page === "Sessions" ? (
-				<Sessions onBusy={setLibraryBusy} back={() => setPage("Recorder")} />
+				<Sessions onBusy={setPageBusy} back={() => setPage("Recorder")} />
 			) : page !== "Recorder" ? (
-				<main className="empty">
-					<h1>{page}</h1>
-					<p>Settings are unavailable in this preview.</p>
-					<button type="button" onClick={() => setPage("Recorder")}>
-						Back to Recorder
-					</button>
-				</main>
+				<Settings
+					value={preferences}
+					devices={mic.devices}
+					deviceError={mic.error}
+					refresh={mic.refresh}
+					busy={pageBusy}
+					setBusy={setPageBusy}
+					onSave={(saved) => {
+						setPreferences(saved);
+						setSettingsError("");
+						mic.setId(undefined);
+						if (saved.folder !== preferences.folder) raw.clearSaved();
+					}}
+				/>
 			) : (
 				<main className="recorder">
 					<div className="session">

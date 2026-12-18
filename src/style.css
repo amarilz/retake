@@ -631,3 +631,103 @@ dialog p {
 .pause-join {
 	color: #93c5fd;
 }
+
+.settings {
+	max-width: 860px;
+	padding: 22px 0;
+}
+.settings-heading,
+.settings-actions,
+.settings-line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.settings h1 {
+	font-size: 24px;
+	font-weight: 600;
+}
+.settings h2 {
+	font-size: 16px;
+	font-weight: 600;
+}
+.settings fieldset {
+	min-width: 0;
+}
+.settings section {
+	padding: 18px 20px;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	margin-top: 14px;
+	background: #191d20;
+}
+.settings .options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	margin-top: 14px;
+}
+.settings label,
+.settings h3 {
+	display: grid;
+	gap: 6px;
+	color: #ced4da;
+	font-size: 13px;
+}
+.settings h3 {
+	margin-top: 16px;
+}
+.settings select,
+.settings .options input {
+	border: 1px solid #393f45;
+	background: #111315;
+	color: white;
+	min-width: 0;
+	width: 100%;
+	padding: 9px;
+	border-radius: 8px;
+}
+.settings .shortcuts {
+	grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.settings .shortcuts input {
+	color: var(--green);
+	cursor: pointer;
+	font:
+		600 14px ui-monospace,
+		Menlo,
+		monospace;
+	text-align: center;
+}
+.settings-line {
+	justify-content: flex-start;
+	flex-wrap: wrap;
+	margin-top: 8px;
+}
+.settings-line span {
+	overflow-wrap: anywhere;
+	font-family: ui-monospace, monospace;
+}
+.settings p {
+	color: var(--muted);
+	font-size: 13px;
+	margin-top: 6px;
+}
+.settings [role="alert"] {
+	color: var(--red);
+}
+.settings-actions {
+	position: sticky;
+	bottom: 0;
+	padding: 14px 0;
+	background: #111315;
+}
+.settings-actions [role="status"] {
+	color: var(--green);
+}
+.settings-actions [type="submit"] {
+	background: var(--green);
+	color: #11251f;
+	flex-shrink: 0;
+}

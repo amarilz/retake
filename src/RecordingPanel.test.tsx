@@ -259,3 +259,30 @@ it("keeps RAW without offering an empty export", async () => {
 	expect(screen.getByText(/Saved RAW/)).toBeTruthy();
 	expect(screen.queryByText("Retry")).toBeNull();
 });
+
+it("shares the saved shortcut between live controls and the edit queue", async () => {
+	phase = "recording";
+	const original = call.getMockImplementation();
+	call.mockImplementation(async (command, args) => {
+		if (command === "load_preferences")
+			return {
+				...defaults,
+				bindings: { ...defaults.bindings, checkpoint: "K" },
+			};
+		return original?.(command, args);
+	});
+	render(<App />);
+	await screen.findByText("Recording");
+	expect(
+		screen
+			.getByRole("button", { name: "Checkpoint" })
+			.getAttribute("aria-keyshortcuts"),
+	).toBe("K");
+	fireEvent.keyDown(window, { key: "d" });
+	fireEvent.keyDown(window, { key: "k" });
+	click("Stop");
+	await screen.findByText(/Saved RAW/);
+	expect(call.mock.calls.filter(([name]) => name === "edit_recording")).toEqual(
+		[["edit_recording", { action: "checkpoint" }]],
+	);
+});

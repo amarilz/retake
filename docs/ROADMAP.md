@@ -2,12 +2,6 @@
 
 The [specification](SPECIFICATION.md) covers the remaining MVP requirements. See the [architecture](ARCHITECTURE.md) for implementation constraints and [project conventions](../AGENTS.md) for testing and commits.
 
-## 9. Settings and customization
-
-Expose device and format choices, recording directory, shortcut bindings, fade duration, preview radius and Restore Defaults. Persist preferences across launches.
-
-**Exit check.** Test preference round trips, unavailable devices, duplicate bindings and updated button hints. Verify changing the root refreshes history without moving files.
-
 ## 10. Recovery and release validation
 
 Complete crash recovery, capacity warnings, WAV limit protection and device restoration. Calibrate fades and validate end-to-end performance on the reference Mac.
