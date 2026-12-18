@@ -66,6 +66,8 @@ function Transport({
 	const [player, setPlayer] = useState<Playback>();
 	const [error, setError] = useState("");
 	const [playing, setPlaying] = useState(false);
+	const [selected, setSelected] = useState(0);
+	const [review, setReview] = useState<"single" | "all" | null>(null);
 	const [position, setPosition] = useState(0);
 	useEffect(() => {
 		let current = true;
@@ -74,6 +76,7 @@ function Transport({
 			.then(([id, info]) => {
 				track = new Playback(id, info, (message) => {
 					setPlaying(false);
+					setReview(null);
 					setError(message);
 				});
 				if (current) setPlayer(track);
@@ -101,19 +104,32 @@ function Transport({
 		) : (
 			<p role="status">Loading audio…</p>
 		);
-	const { frames, rate } = player.info;
+	const { frames, rate, joins } = player.info;
 	const display = (frame: number) => clock((frame * 1000) / rate, true);
-	function play(start: number) {
+	const join = joins[selected];
+	function play(start: number, index = selected, mode: typeof review = null) {
 		if (!player) return;
+		const end = mode ? joins[index].end : frames;
+		setReview(mode);
+		setSelected(index);
 		setError("");
 		setPlaying(true);
 		setPosition(start);
-		void player.play(start, frames, () => {
-			setPosition(frames);
+		void player.play(start, end, () => {
+			if (mode === "all" && index + 1 < joins.length) {
+				play(joins[index + 1].start, index + 1, "all");
+				return;
+			}
+			setPosition(end);
 			setPlaying(false);
+			setReview(null);
 		});
 	}
+	function preview(index: number, all = false) {
+		play(joins[index].start, index, all ? "all" : "single");
+	}
 	function seek(frame: number) {
+		setReview(null);
 		setPosition(frame);
 		if (playing && frame < frames) play(frame);
 		else if (playing) {
@@ -131,7 +147,13 @@ function Transport({
 						if (playing) {
 							setPosition(player.pause());
 							setPlaying(false);
-						} else play(position === frames ? 0 : position);
+						} else if (review)
+							play(
+								position >= join.end ? join.start : position,
+								selected,
+								review,
+							);
+						else play(position === frames ? 0 : position);
 					}}
 				>
 					{playing ? <Pause size={16} /> : <Play size={16} />}
@@ -149,6 +171,60 @@ function Transport({
 				/>
 				<span>{display(frames)}</span>
 			</div>
+			{clean &&
+				(join ? (
+					<section aria-label="Join review" className="join-review">
+						<div
+							aria-live="polite"
+							className="flex items-center flex-wrap gap-3"
+						>
+							<strong>
+								Join {selected + 1} of {joins.length}
+							</strong>
+							{join.retake && <span className="retake-join">Retake</span>}
+							{join.pause && <span className="pause-join">Pause</span>}
+							<span className="font-mono">{display(join.frame)}</span>
+						</div>
+						<div className="flex gap-2 flex-wrap">
+							<button
+								type="button"
+								disabled={selected === 0}
+								onClick={() => preview(selected - 1)}
+							>
+								Previous
+							</button>
+							<button type="button" onClick={() => preview(selected)}>
+								Play Join
+							</button>
+							<button
+								type="button"
+								disabled={selected + 1 >= joins.length}
+								onClick={() => preview(selected + 1)}
+							>
+								Next
+							</button>
+							{review && (
+								<button
+									type="button"
+									onClick={() => {
+										if (playing) setPosition(player.pause());
+										setPlaying(false);
+										setReview(null);
+									}}
+								>
+									Stop Review
+								</button>
+							)}
+							{review !== "all" && (
+								<button type="button" onClick={() => preview(0, true)}>
+									Review All
+								</button>
+							)}
+						</div>
+					</section>
+				) : (
+					<p>No joins to review</p>
+				))}
 			{error && <p role="alert">{error}</p>}
 		</>
 	);

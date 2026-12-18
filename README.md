@@ -28,7 +28,7 @@ The Vite server binds to 127.0.0.1:1420. The status indicator requires the Tauri
 
 ## Desktop app on macOS
 
-Milestone 7 adds session history and manual Clean WAV export. **Try Controls** simulates recording without opening the microphone. Playback and join review are planned for milestone 8. Settings remain a placeholder.
+Milestone 8 adds RAW and Clean playback with join review in **Sessions**. **Try Controls** simulates recording without opening the microphone. Settings are planned for milestone 9.
 
 Verified on Apple Silicon with macOS 27.2.1, Xcode 27.3 (macOS SDK 27.3), Rust and Cargo 1.100.0, Node.js 26.13.1 and npm 12.2.3. Install Xcode with its command line tools, Rust, Node.js and npm before building. Run `npm ci` once after cloning. The local Tauri CLI and Rust crate are locked to 2.13.1.
 
@@ -103,3 +103,11 @@ Open **Sessions** to scan `~/Music/Retake Studio` on macOS. Sessions appear newe
 - **Open Folder** reveals the session directory. **Rename** updates the display title and the suggested filename for future exports. Existing files and folder names stay unchanged.
 - **Export Clean** rebuilds a WAV from the original RAW and saved edits. Choose a filename and destination in the macOS save panel. Existing files offer **Cancel**, **Keep Both** or **Replace**. A separate copy leaves the session's original Clean reference intact.
 - **RAW only** and **Clean unavailable** can still be exported if retained audio exists. **No clean audio**, **Interrupted** and **Damaged** entries cannot be exported. A damaged entry shows its own error without hiding the other sessions.
+
+### Playback and join review
+
+Choose **Player** on a finalized session. The player opens Clean when available and otherwise opens RAW. Press Play to start, drag the seek bar to reposition and use the volume slider to adjust playback. Switching tracks or sessions stops the previous track. Playback reads the WAV in bounded chunks and never modifies a recording.
+
+On Clean, **Play Join** previews the selected transition. **Previous** and **Next** immediately play the adjacent preview and stop. Each preview includes up to three seconds on either side of the join. Retake and Pause labels appear together when the boundaries coincide.
+
+**Review All** starts at the first join and plays every preview in order. Pause and resume preserve the current review. **Stop Review** ends the sequence. Seeking switches back to regular playback. Sessions without joins still support full playback.
