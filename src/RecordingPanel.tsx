@@ -46,7 +46,9 @@ function CloseDialog({ raw }: Props) {
 export function RecordingPanel({ raw }: Props) {
 	const snapshot = raw.snapshot;
 	const paused = snapshot?.phase === "paused";
+	const waiting = paused && snapshot?.input_ready === false;
 	function dispatch(action: Action) {
+		if (waiting && action === "pause") return;
 		if (action === "pause") void raw.command(paused ? "resume" : "pause");
 		else if (action === "stop") void raw.command("stop");
 		else if (action !== "start") raw.edit(action);
@@ -102,6 +104,14 @@ export function RecordingPanel({ raw }: Props) {
 					automatically.
 				</p>
 			)}
+			{waiting && (
+				<p role="status" className="testing">
+					Waiting for the original microphone and format…
+				</p>
+			)}
+			{paused && snapshot.input_ready && warning && (
+				<p role="status">Original input available. Press Resume to continue.</p>
+			)}
 			{(warning || raw.error) && (
 				<p role="alert" className="testing">
 					{raw.error || warning}
@@ -123,6 +133,7 @@ export function RecordingPanel({ raw }: Props) {
 					flash={flash}
 					sequence={sequence}
 					busy={raw.busy}
+					waiting={waiting}
 				/>
 			</footer>
 			{raw.confirm && <CloseDialog raw={raw} />}

@@ -300,3 +300,21 @@ it("warns before capacity runs out and accepts a worker-initiated stop", async (
 	await screen.findByText(/Recording stopped safely/);
 	expect(screen.getByText("Start Recording")).toBeTruthy();
 });
+
+it("waits for the original input and requires manual resume after reattachment", async () => {
+	phase = "paused";
+	edits = { input_ready: false, warning: "Input disconnected" };
+	render(<App />);
+	await screen.findByText(/Waiting for the original/);
+	expect(
+		screen.getByRole("button", { name: "Resume" }).hasAttribute("disabled"),
+	).toBe(true);
+	fireEvent.keyDown(window, { key: " " });
+	edits = { input_ready: true, warning: "Input disconnected" };
+	await screen.findByText(/Original input available/);
+	expect(call).not.toHaveBeenCalledWith("recording_command", {
+		action: "resume",
+	});
+	click("Resume");
+	await screen.findByText("Recording");
+});

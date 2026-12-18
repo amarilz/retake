@@ -3,7 +3,7 @@
 use crate::{
     capacity::Budget,
     export::{Conflict, Export, Outcome},
-    input::Capture,
+    input::{Capture, Identity, InputFormat},
     meter::Analyzer,
     monitor::Reading,
     raw::{Phase, Raw},
@@ -23,6 +23,7 @@ use std::{
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    pub input_ready: Option<bool>,
     pub remaining_seconds: u64,
     pub capacity_limit: &'static str,
     pub export: Option<Outcome>,
@@ -113,9 +114,21 @@ impl Recording {
         id: String,
         prefs: &crate::preferences::Preferences,
     ) -> Result<Self, String> {
-        let format = prefs.into();
+        let mut format = prefs.into();
+        let mut original = None;
         Self::spawn(root, title, prefs.fade_ms, move || {
-            Capture::open(&id, format)
+            let capture = Capture::open_matching(&id, format, original.as_ref())?;
+            if original.is_none() {
+                format = InputFormat {
+                    rate: capture.rate,
+                    channels: capture.channels,
+                };
+                original = capture
+                    .identity
+                    .clone()
+                    .map(|device| (device, capture.format.clone()));
+            }
+            Ok(capture)
         })
     }
     fn spawn(
@@ -174,6 +187,8 @@ impl Drop for Recording {
 }
 
 struct Session {
+    identity: Option<Identity>,
+    input_ready: Option<bool>,
     budget: Budget,
     checked: Instant,
     clock: Arc<Mutex<Clock>>,
@@ -195,6 +210,8 @@ impl Session {
         let analyzer = Analyzer::new(capture.rate, capture.channels);
         let budget = Budget::check(raw.path().parent().unwrap(), raw.metadata())?;
         Ok(Self {
+            identity: capture.identity.clone(),
+            input_ready: None,
             budget,
             checked: Instant::now(),
             clock,
@@ -213,6 +230,7 @@ impl Session {
     fn snapshot(&self) -> Snapshot {
         let m = self.raw.metadata();
         Snapshot {
+            input_ready: self.input_ready,
             remaining_seconds: self.budget.remaining(m) / u64::from(m.sample_rate),
             capacity_limit: self.budget.reason,
             phase: m.phase,
@@ -281,7 +299,8 @@ impl Session {
         let m = self.raw.metadata();
         match input {
             Ok(input)
-                if input.rate == m.sample_rate
+                if input.identity == self.identity
+                    && input.rate == m.sample_rate
                     && input.channels == m.channels
                     && input.format == self.format =>
             {
@@ -295,6 +314,7 @@ impl Session {
                     clock.cursor = input.cursor.clone();
                 }
                 self.capture = Some(input);
+                self.input_ready = None;
                 self.warning = None;
                 self.last_input = Instant::now();
                 self.last_flush = Instant::now();
@@ -318,6 +338,12 @@ impl Session {
                     self.warning = Some(e);
                     return self.suspend();
                 }
+            }
+            if self.capture.is_none()
+                && let Some(device) = &self.identity
+            {
+                let m = self.raw.metadata();
+                self.input_ready = Some(device.available(m.sample_rate, m.channels, &self.format));
             }
             self.checked = Instant::now();
         }
@@ -536,6 +562,26 @@ mod tests {
         assert!(status.warning.unwrap().contains("WAV size"));
         assert_eq!(WavReader::open(status.path).unwrap().duration(), 10);
         assert!(matches!(status.export, Some(Outcome::Saved { .. })));
+    }
+    #[test]
+    fn matching_format_alone_cannot_resume_a_different_device() {
+        let root = tempfile::tempdir().unwrap();
+        let raw = Raw::create(root.path(), "Device", 48000, 1).unwrap();
+        let input = |id: &str| {
+            let mut c = Capture::synthetic(48000, 1, &[0.1; 2], 8, false);
+            c.identity = Some(Identity {
+                id: id.into(),
+                name: "Jack".into(),
+            });
+            c
+        };
+        let mut session = Session::new(raw, input("one"), Arc::default()).unwrap();
+        session.suspend().unwrap();
+        session.resume(Ok(input("two"))).unwrap();
+        assert_eq!(session.snapshot().phase, Phase::Paused);
+        assert_eq!(session.snapshot().frames, 2);
+        session.resume(Ok(input("one"))).unwrap();
+        assert_eq!(session.finish(7).unwrap().frames, 4);
     }
     #[test]
     fn disconnect_requires_manual_compatible_resume() {

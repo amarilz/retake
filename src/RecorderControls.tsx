@@ -25,6 +25,7 @@ export function Controls({
 	dispatch,
 	flash,
 	busy = false,
+	waiting = false,
 	sequence = 0,
 }: {
 	session: Preview;
@@ -32,6 +33,7 @@ export function Controls({
 	dispatch: (action: Action) => void;
 	flash?: Action;
 	busy?: boolean;
+	waiting?: boolean;
 	sequence?: number;
 }) {
 	const keys: Partial<Record<Action, string>> = useContext(ShortcutContext);
@@ -53,7 +55,9 @@ export function Controls({
 					data-action={action}
 					data-flash={action === flash}
 					type="button"
-					disabled={busy || !enabled(s, action)}
+					disabled={
+						busy || (waiting && action === "pause") || !enabled(s, action)
+					}
 					onClick={() => dispatch(action)}
 				>
 					<Icon size={17} />

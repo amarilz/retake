@@ -151,7 +151,36 @@ impl Sender {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Identity {
+    pub id: String,
+    pub name: String,
+}
+impl Identity {
+    fn matches(&self, device: &cpal::Device) -> bool {
+        device.id().is_ok_and(|v| v.to_string() == self.id)
+            && device.description().is_ok_and(|d| d.name() == self.name)
+    }
+    pub fn available(&self, rate: u32, channels: u16, format: &str) -> bool {
+        cpal::default_host()
+            .input_devices()
+            .is_ok_and(|mut devices| {
+                devices.any(|device| {
+                    self.matches(&device)
+                        && device.supported_input_configs().is_ok_and(|mut ranges| {
+                            ranges.any(|r| {
+                                r.channels() == channels
+                                    && (r.min_sample_rate()..=r.max_sample_rate()).contains(&rate)
+                                    && r.sample_format().to_string() == format
+                            })
+                        })
+                })
+            })
+    }
+}
+
 pub struct Capture {
+    pub(crate) identity: Option<Identity>,
     stream: Option<cpal::Stream>,
     fault: Arc<AtomicU8>,
     consumer: HeapCons<f32>,
@@ -162,15 +191,40 @@ pub struct Capture {
 }
 impl Capture {
     pub fn open(id: &str, preferred: InputFormat) -> Result<Self, String> {
+        Self::open_matching(id, preferred, None)
+    }
+    pub(crate) fn open_matching(
+        id: &str,
+        preferred: InputFormat,
+        original: Option<&(Identity, String)>,
+    ) -> Result<Self, String> {
         let device = cpal::default_host()
             .input_devices()
             .map_err(|e| e.to_string())?
             .find(|d| d.id().is_ok_and(|v| v.to_string() == id))
             .ok_or("Selected microphone unavailable")?;
+        let identity = Identity {
+            id: id.to_owned(),
+            name: device
+                .description()
+                .map_err(|e| e.to_string())?
+                .name()
+                .to_owned(),
+        };
+        if original.is_some_and(|(source, _)| source != &identity) {
+            return Err("Reconnect the original microphone.".into());
+        }
         let config = choose(
             device
                 .supported_input_configs()
-                .map_err(|e| e.to_string())?,
+                .map_err(|e| e.to_string())?
+                .filter(|r| {
+                    original.is_none_or(|(_, format)| {
+                        r.channels() == preferred.channels
+                            && (r.min_sample_rate()..=r.max_sample_rate()).contains(&preferred.rate)
+                            && r.sample_format().to_string() == *format
+                    })
+                }),
             preferred,
         )
         .ok_or("No supported microphone format")?;
@@ -198,6 +252,7 @@ impl Capture {
         .map_err(|e| format!("Cannot open microphone: {e}"))?;
         stream.play().map_err(|e| e.to_string())?;
         Ok(Self {
+            identity: Some(identity),
             stream: Some(stream),
             fault,
             cursor,
@@ -243,6 +298,7 @@ impl Capture {
         };
         (
             Self {
+                identity: None,
                 stream: None,
                 consumer,
                 cursor,
@@ -278,6 +334,7 @@ impl Capture {
             fault.store(LOST, Ordering::Release);
         }
         Self {
+            identity: None,
             stream: None,
             consumer,
             fault,

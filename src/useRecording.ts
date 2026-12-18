@@ -12,6 +12,7 @@ export type Outcome =
 export type ExportAction =
 	"retry" | "choose" | "open" | "replace" | "keep" | "cancel";
 type Snapshot = {
+	input_ready: boolean | null;
 	remaining_seconds: number;
 	capacity_limit: string;
 	export: Outcome | null;
