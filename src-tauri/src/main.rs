@@ -3,6 +3,7 @@
 mod audio;
 #[cfg(target_os = "macos")]
 mod menu;
+mod player;
 mod recovery;
 use retake_core::RecorderState;
 use tauri::Manager;
@@ -15,6 +16,7 @@ fn recorder_state() -> &'static str {
 fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .manage(audio::Audio::default())
+        .manage(player::Player::default())
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 let _ = webview.state::<audio::Audio>().reset();
@@ -24,6 +26,9 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
             recorder_state,
             audio::list_inputs,
             audio::list_sessions,
+            player::open_track,
+            player::read_track,
+            player::close_track,
             audio::session_command,
             audio::start_monitor,
             audio::read_monitor,

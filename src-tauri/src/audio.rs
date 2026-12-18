@@ -284,7 +284,7 @@ pub async fn export_command<R: tauri::Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-fn recording_root<R: tauri::Runtime>(
+pub(crate) fn recording_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<std::path::PathBuf, String> {
     Ok(app

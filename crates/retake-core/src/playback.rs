@@ -10,7 +10,7 @@ use std::{fs::File, io::BufReader, path::Path};
 
 const MAX_SAMPLES: usize = 131072;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Clone)]
 pub struct Preview {
     pub frame: u64,
     pub start: u64,
@@ -45,7 +45,7 @@ fn previews(joins: Vec<Join>, frames: u64, radius: u64) -> Result<Vec<Preview>, 
     Ok(result)
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Clone)]
 pub struct TrackInfo {
     pub frames: u64,
     pub rate: u32,
