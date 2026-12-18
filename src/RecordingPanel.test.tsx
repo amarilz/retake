@@ -106,6 +106,11 @@ afterEach(() => {
 function click(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
 }
+// Dialog buttons become accessible only after the effect that calls
+// showModal, which can run after the dialog text is already rendered.
+async function press(name: string) {
+	fireEvent.click(await screen.findByRole("button", { name }));
+}
 
 it("records with the selected device and acknowledges Stop only after finalization", async () => {
 	render(<App />);
@@ -230,7 +235,7 @@ it.each([
 	await screen.findByText("Recording");
 	click("Stop");
 	await screen.findByText("File already exists");
-	click(label);
+	await press(label);
 	await screen.findByText(
 		action === "cancel" ? "Clean export cancelled" : /Saved Clean/,
 	);
@@ -245,12 +250,11 @@ it.each([
 	closing = true;
 	outcome = { status: "failed", message: "Disk full" };
 	render(<App />);
-	await screen.findByText("Stop and Save");
-	click("Stop and Save");
+	await press("Stop and Save");
 	await screen.findByText("Export Failed");
 	expect(screen.getByText("Disk full")).toBeTruthy();
 	expect(call).not.toHaveBeenCalledWith("export_command", { action: "retry" });
-	click("Open Folder");
+	await press("Open Folder");
 	await waitFor(() =>
 		expect(screen.getByText(label).hasAttribute("disabled")).toBe(false),
 	);

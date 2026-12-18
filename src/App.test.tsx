@@ -11,16 +11,24 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 HTMLCanvasElement.prototype.getContext = vi.fn(() => null);
 afterEach(() => {
 	cleanup();
+	// restoreAllMocks keeps queued once values, which would leak into the next test.
+	vi.mocked(invoke).mockReset();
 	vi.restoreAllMocks();
 });
+// Answer by command rather than call order, because the app issues
+// background commands whose order depends on rendering.
+function backend(answers: Record<string, unknown> = {}) {
+	vi.mocked(invoke).mockImplementation(async (cmd) => {
+		if (cmd in answers) return answers[cmd];
+		if (cmd === "recorder_state") return "ready";
+		if (cmd === "load_preferences") return defaults;
+		if (cmd === "list_inputs" || cmd === "list_sessions") return [];
+		return null;
+	});
+}
 
 it("waits for the desktop command before reporting readiness", async () => {
-	vi.mocked(invoke)
-		.mockResolvedValueOnce("ready")
-		.mockResolvedValueOnce(defaults)
-		.mockResolvedValueOnce(null)
-		.mockResolvedValueOnce([])
-		.mockResolvedValueOnce([]);
+	backend();
 	render(<App />);
 	const brand = screen.getByText("Retake", { selector: "strong" });
 	expect(brand.querySelector("small")?.textContent).toBe(`V${version.trim()}`);
@@ -30,18 +38,13 @@ it("waits for the desktop command before reporting readiness", async () => {
 });
 
 it("reports a missing desktop connection", async () => {
-	vi.mocked(invoke).mockRejectedValueOnce(new Error("Unavailable"));
+	vi.mocked(invoke).mockRejectedValue(new Error("Unavailable"));
 	render(<App />);
 	await screen.findByText("Recorder unavailable");
 });
 
 async function ready() {
-	vi.mocked(invoke)
-		.mockResolvedValueOnce("ready")
-		.mockResolvedValueOnce(defaults)
-		.mockResolvedValueOnce(null)
-		.mockResolvedValueOnce([])
-		.mockResolvedValueOnce([]);
+	backend();
 	render(<App />);
 	await screen.findByText("Ready");
 }
@@ -67,14 +70,10 @@ it("retains the title across navigation and requires a microphone to record", as
 	expect(screen.queryByRole("button", { name: "Checkpoint" })).toBeNull();
 });
 it("never silently switches an unavailable saved input to the system microphone", async () => {
-	vi.mocked(invoke)
-		.mockResolvedValueOnce("ready")
-		.mockResolvedValueOnce({ ...defaults, device: "missing" })
-		.mockResolvedValueOnce(null)
-		.mockResolvedValueOnce([])
-		.mockResolvedValueOnce([
-			{ id: "internal", is_default: true, name: "Internal" },
-		]);
+	backend({
+		load_preferences: { ...defaults, device: "missing" },
+		list_inputs: [{ id: "internal", is_default: true, name: "Internal" }],
+	});
 	render(<App />);
 	await screen.findByText("Internal · Default");
 	expect(screen.getByText("Selected microphone unavailable")).toBeTruthy();

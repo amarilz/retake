@@ -6,6 +6,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TrackInfo } from "./playback";
@@ -201,15 +202,17 @@ it("defaults to normal speed and keeps the selected speed across tracks", async 
 		"0.1",
 		"1",
 	]);
-	expect(audio.setSpeed).toHaveBeenLastCalledWith(1);
+	// setSpeed runs in a passive effect that can follow the first render.
+	await waitFor(() => expect(audio.setSpeed).toHaveBeenLastCalledWith(1));
 	click("Play audio");
 	fireEvent.change(slider, { target: { value: "1.5" } });
 	expect(screen.getByText("1.5×")).toBeTruthy();
 	expect(audio.setSpeed).toHaveBeenLastCalledWith(1.5);
 	audio.setSpeed.mockClear();
 	click("RAW");
-	await screen.findByLabelText("Seek");
-	expect(audio.setSpeed).toHaveBeenCalledWith(1.5);
+	// The Seek slider of the previous track stays mounted until open_track
+	// resolves, so wait for the new player instead.
+	await waitFor(() => expect(audio.setSpeed).toHaveBeenCalledWith(1.5));
 });
 
 it("jumps over the red RAW reference at the Clean frame and follows playback speed", async () => {
