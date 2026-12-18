@@ -49,6 +49,10 @@ it("prepares first and incremental releases, skips duplicates and protects exist
 		git("init");
 		git("commit", "--allow-empty", "-m", "feat(audio): add recording");
 		expect(prepare()).toContain("tag=v1.0.0\npublish=true");
+		expect(notes()).toContain("drag **Retake** into **Applications**");
+		expect(notes()).toContain("**System Settings → Privacy & Security**");
+		expect(notes()).toContain("**Open Anyway**");
+		expect(notes()).not.toContain("## Run locally");
 		expect(notes()).toContain("## Features\n\n- add recording");
 		expect(notes()).not.toContain("compare/");
 		git("tag", "v1.0.0");
@@ -57,6 +61,7 @@ it("prepares first and incremental releases, skips duplicates and protects exist
 		expect(prepare).toThrow(/different commit/);
 		writeFileSync(join(cwd, "VERSION"), "1.0.1");
 		expect(prepare("v1.0.0\n")).toContain("tag=v1.0.1");
+		expect(notes()).toContain("## Install on macOS");
 		expect(notes()).toContain("**Breaking change** change shortcuts");
 		expect(notes()).not.toContain("add recording");
 		expect(notes()).toContain("example/retake/compare/v1.0.0...v1.0.1");

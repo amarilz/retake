@@ -44,9 +44,13 @@ if (releases.has(tag)) {
 		items.push(`- ${breaking ? "**Breaking change** " : ""}${message}`);
 		notes.set(type, items);
 	}
-	const body = [
-		"Universal macOS DMG for Apple Silicon and Intel. This build is not signed with an Apple Developer ID or notarized.",
-	];
+	const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+	const install = readme
+		.split(/(?=^## )/m)
+		.find((section) => section.startsWith("## Install on macOS\n"));
+	if (!install)
+		throw new Error("Missing macOS installation instructions in README.md");
+	const body = [install.trim()];
 	for (const [type, title] of sections) {
 		if (notes.has(type))
 			body.push(`## ${title}\n\n${notes.get(type).join("\n")}`);

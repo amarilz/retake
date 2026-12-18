@@ -2,6 +2,13 @@
 
 Retake is an offline macOS recorder for narration. It saves the full recording as a RAW WAV and exports a Clean WAV without discarded takes.
 
+## Install on macOS
+
+1. Download the universal `.dmg` for Apple Silicon and Intel from [Retake releases](https://github.com/amarilz/retake/releases).
+2. Open the DMG, drag **Retake** into **Applications**, then open Retake from there.
+
+Retake uses an ad hoc signature and has no Apple notarization. If macOS says Apple cannot verify Retake and you trust the download, go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Retake and confirm. If macOS reports malware or a damaged app, stop and [check Apple’s guidance](https://support.apple.com/en-us/102445).
+
 ## Run locally
 
 Install Xcode and its command line tools, stable Rust with Cargo, Node.js and npm. Run commands from the repository root.
@@ -67,7 +74,7 @@ open target/release/bundle/macos/Retake.app
 
 A push to `main` runs the [Release workflow](.github/workflows/release.yaml). You can also run it manually on `main` from GitHub Actions. For a new release, update [VERSION](VERSION), run `npm run sync-version` and commit the changes before merging.
 
-The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG and its SHA-256 checksum. The app uses an ad hoc signature and has no Apple notarization. macOS may block the downloaded app.
+The workflow skips existing releases. For a new version it runs the checks and tests, then publishes a GitHub Release tagged `v<version>` with Conventional Commit notes, a universal macOS DMG and its SHA-256 checksum.
 
 To build and verify the same DMG locally on macOS after `npm ci`, run
 
