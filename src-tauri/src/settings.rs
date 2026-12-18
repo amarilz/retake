@@ -38,7 +38,9 @@ pub fn root<R: Runtime>(app: &AppHandle<R>, prefs: &Preferences) -> Result<PathB
 }
 
 #[tauri::command]
-pub async fn choose_recording_folder() -> Result<Option<PathBuf>, String> {
+pub async fn choose_recording_folder<R: tauri::Runtime>(
+    #[cfg_attr(target_os = "macos", allow(unused_variables))] app: tauri::AppHandle<R>,
+) -> Result<Option<PathBuf>, String> {
     #[cfg(target_os = "macos")]
     return tauri::async_runtime::spawn_blocking(|| {
         let result = std::process::Command::new("/usr/bin/osascript")
@@ -62,7 +64,18 @@ end try"#,
     .await
     .map_err(|e| e.to_string())?;
     #[cfg(not(target_os = "macos"))]
-    Err("Folder picker requires macOS".into())
+    return tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        app.dialog()
+            .file()
+            .set_title("Choose a recording folder")
+            .blocking_pick_folder()
+            .map(|path| path.into_path())
+            .transpose()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 }
 
 #[cfg(test)]

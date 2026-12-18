@@ -17,6 +17,9 @@ fn recorder_state() -> &'static str {
 }
 
 fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    // macOS uses AppleScript pickers; other platforms use native dialogs.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     builder
         .manage(audio::Audio::default())
         .manage(player::Player::default())

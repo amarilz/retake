@@ -291,7 +291,7 @@ pub async fn export_command<R: tauri::Runtime>(
         let mut state = audio.0.lock().map_err(|_| "Audio unavailable")?;
         let recovery = state.recovery.as_mut().ok_or("No stopped session")?;
         audio.1.set(ACTIVE);
-        let result = recovery.handle(&action);
+        let result = recovery.handle(&action, &crate::recovery::save_picker(&app));
         audio.1.set(IDLE);
         let (outcome, exit) = result?;
         drop(state);
@@ -390,7 +390,13 @@ pub async fn session_command<R: tauri::Runtime>(
     tauri::async_runtime::spawn_blocking(move || {
         let root = recording_root(&app)?;
         let audio = app.state::<Audio>();
-        audio.library_action(&root, &folder, &action, title.as_deref())
+        audio.library_action(
+            &root,
+            &folder,
+            &action,
+            title.as_deref(),
+            &crate::recovery::save_picker(&app),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -403,6 +409,7 @@ impl Audio {
         folder: &str,
         action: &str,
         title: Option<&str>,
+        pick: crate::recovery::Pick,
     ) -> Result<Option<Outcome>, String> {
         use retake_core::library;
         let mut state = self.0.lock().map_err(|_| "Audio unavailable")?;
@@ -426,7 +433,7 @@ impl Audio {
                 let (job, suggested) = library::manual_export(root, folder)?;
                 let mut recovery = Recovery::manual(job, suggested);
                 self.1.set(ACTIVE);
-                let result = recovery.handle("choose");
+                let result = recovery.handle("choose", pick);
                 self.1.set(IDLE);
                 let (outcome, _) = result?;
                 if outcome.is_some() {
@@ -442,6 +449,41 @@ impl Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn no_pick(_: &std::path::Path) -> Result<Option<std::path::PathBuf>, String> {
+        panic!("unexpected picker")
+    }
+    fn session(dir: &std::path::Path) -> String {
+        let mut raw = retake_core::raw::Raw::create(dir, "Test", 48000, 1).unwrap();
+        raw.append(&[0.3; 300]).unwrap();
+        raw.finish().unwrap();
+        retake_core::library::scan(dir).unwrap()[0].folder.clone()
+    }
+    #[test]
+    fn cancelled_export_picker_saves_nothing() {
+        let audio = Audio::default();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = session(dir.path());
+        let result = audio.library_action(dir.path(), &folder, "export", None, &|_| Ok(None));
+        assert!(matches!(result, Ok(None)));
+        assert!(audio.0.lock().unwrap().recovery.is_none());
+        assert!(!audio.confirm_close());
+    }
+    #[test]
+    fn export_saves_the_clean_wav_where_the_picker_chose() {
+        let audio = Audio::default();
+        let dir = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let target = out.path().join("chosen.wav");
+        let folder = session(dir.path());
+        let result = audio.library_action(dir.path(), &folder, "export", None, &|_| {
+            Ok(Some(target.clone()))
+        });
+        assert!(
+            matches!(result, Ok(Some(Outcome::Saved { .. }))),
+            "{result:?}"
+        );
+        assert!(target.is_file());
+    }
     #[test]
     fn recovery_finalizes_before_export_and_cannot_run_twice() {
         let audio = Audio::default();
@@ -451,7 +493,7 @@ mod tests {
         raw.flush().unwrap();
         drop(raw);
         let entry = &retake_core::library::scan(dir.path()).unwrap()[0];
-        let recover = || audio.library_action(dir.path(), &entry.folder, "recover", None);
+        let recover = || audio.library_action(dir.path(), &entry.folder, "recover", None, &no_pick);
         assert!(matches!(recover(), Ok(Some(Outcome::Saved { .. }))));
         assert!(recover().is_err());
         assert!(!audio.confirm_close());
@@ -465,13 +507,13 @@ mod tests {
         for action in ["open", "export", "rename", "replace", "recover"] {
             assert!(
                 audio
-                    .library_action(root, "../outside", action, Some("Title"))
+                    .library_action(root, "../outside", action, Some("Title"), &no_pick)
                     .is_err()
             );
         }
         assert_eq!(
             audio
-                .library_action(root, "session", "rename", None)
+                .library_action(root, "session", "rename", None, &no_pick)
                 .unwrap_err(),
             "Missing title"
         );
