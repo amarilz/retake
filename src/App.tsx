@@ -3,12 +3,13 @@ import { AudioLines, Folder, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExportResult } from "./ExportResult";
 import { Microphone } from "./Microphone";
+import { defaults, type Preferences } from "./preferences";
 import { clock, discardedTime, running } from "./preview";
 import { Controls, Statistics } from "./RecorderControls";
 import { RecordingPanel } from "./RecordingPanel";
 import { Sessions } from "./Sessions";
 import { Signal } from "./Signal";
-import { useShortcuts } from "./shortcuts";
+import { ShortcutContext, useShortcuts } from "./shortcuts";
 import { useMicrophone } from "./useMicrophone";
 import { usePreview } from "./usePreview";
 import { timeline, useRecording } from "./useRecording";
@@ -20,13 +21,15 @@ const pages = [
 ] as const;
 
 export function App() {
+	const [preferences, setPreferences] = useState(defaults);
+	const [settingsError, setSettingsError] = useState("");
 	const [connection, setConnection] = useState("Connecting…");
 	const [libraryBusy, setLibraryBusy] = useState(false);
 	const [page, setPage] = useState<string>("Recorder");
 	const [name, setName] = useState("");
 	const { session: preview, dispatch, feedback } = usePreview();
 	const active = running(preview);
-	const mic = useMicrophone(connection === "Ready");
+	const mic = useMicrophone(connection === "Ready", preferences.device);
 	const testing = mic.phase !== "off";
 	const raw = useRecording(connection === "Ready");
 	const saved = raw.snapshot?.phase === "stopped" && !active && !testing;
@@ -34,18 +37,27 @@ export function App() {
 	const s = recorded ? timeline(recorded) : preview;
 	const rate = recorded?.reading.rate ?? 1000;
 	const locked = active || testing || raw.active || raw.busy;
-	const focused = useShortcuts(active, dispatch);
+	const focused = useShortcuts(active, dispatch, preferences.bindings);
 	const paused = s.phase === "paused";
 	const lost = recorded?.discarded_frames ?? discardedTime(s);
 	useEffect(() => {
 		invoke<string>("recorder_state")
-			.then((state) =>
-				setConnection(state === "ready" ? "Ready" : "Unknown recorder state"),
-			)
+			.then(async (state) => {
+				if (state !== "ready") {
+					setConnection("Unknown recorder state");
+					return;
+				}
+				try {
+					setPreferences(await invoke<Preferences>("load_preferences"));
+				} catch (e) {
+					setSettingsError(String(e));
+				}
+				setConnection("Ready");
+			})
 			.catch(() => setConnection("Recorder unavailable"));
 	}, []);
 	return (
-		<>
+		<ShortcutContext.Provider value={preferences.bindings}>
 			<header>
 				<strong>
 					<AudioLines color="#75e8b6" size={26} />
@@ -66,6 +78,12 @@ export function App() {
 					))}
 				</nav>
 			</header>
+			{settingsError && (
+				<p role="alert" className="testing">
+					Cannot load settings. Open Settings to restore defaults.{" "}
+					{settingsError}
+				</p>
+			)}
 			{raw.active ? (
 				<RecordingPanel raw={raw} />
 			) : page === "Sessions" ? (
@@ -199,6 +217,6 @@ export function App() {
 					</footer>
 				</main>
 			)}
-		</>
+		</ShortcutContext.Provider>
 	);
 }

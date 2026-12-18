@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Device = { id: string; name: string; is_default: boolean };
+export type Device = {
+	formats?: { rate: number; channels: number }[];
+	id: string;
+	name: string;
+	is_default: boolean;
+};
 export type Reading = {
 	rate: number;
 	channels: number;
@@ -13,9 +18,15 @@ export type Reading = {
 type Phase =
 	"off" | "opening" | "monitor" | "test" | "closing" | "review" | "playing";
 
-export function useMicrophone(ready: boolean) {
+export function useMicrophone(ready: boolean, preferred = "") {
 	const [devices, setDevices] = useState<Device[]>([]);
-	const [id, setId] = useState("");
+	const [override, setId] = useState<string>();
+	const requested = override ?? preferred;
+	const unavailable = !!requested && !devices.some((d) => d.id === requested);
+	const id = unavailable
+		? ""
+		: requested ||
+			(devices.find((d) => d.is_default)?.id ?? devices[0]?.id ?? "");
 	const [phase, setPhase] = useState<Phase>("off");
 	const [reading, setReading] = useState<Reading>();
 	const [error, setError] = useState("");
@@ -28,11 +39,6 @@ export function useMicrophone(ready: boolean) {
 		try {
 			const inputs = await invoke<Device[]>("list_inputs");
 			setDevices(inputs);
-			setId((previous) =>
-				inputs.some((d) => d.id === previous)
-					? previous
-					: (inputs.find((d) => d.is_default)?.id ?? inputs[0]?.id ?? ""),
-			);
 		} catch (e) {
 			setError(String(e));
 		}
@@ -147,6 +153,7 @@ export function useMicrophone(ready: boolean) {
 	);
 
 	return {
+		unavailable,
 		devices,
 		id,
 		setId,

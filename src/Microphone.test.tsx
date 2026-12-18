@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { defaults } from "./preferences";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
@@ -27,6 +28,7 @@ beforeEach(() => {
 		.mockReset()
 		.mockResolvedValue(undefined)
 		.mockResolvedValueOnce("ready")
+		.mockResolvedValueOnce(defaults)
 		.mockResolvedValueOnce([
 			{ id: "1", name: "Built-in", is_default: false },
 			{ id: "2", name: "External", is_default: true },

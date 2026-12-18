@@ -9,6 +9,7 @@ import {
 	Timer,
 	Trash2,
 } from "lucide-react";
+import { useContext } from "react";
 import {
 	type Action,
 	clock,
@@ -16,7 +17,7 @@ import {
 	enabled,
 	type Preview,
 } from "./preview";
-import { keys } from "./shortcuts";
+import { ShortcutContext } from "./shortcuts";
 
 export function Controls({
 	session: s,
@@ -33,6 +34,7 @@ export function Controls({
 	busy?: boolean;
 	sequence?: number;
 }) {
+	const keys: Partial<Record<Action, string>> = useContext(ShortcutContext);
 	const paused = s.phase === "paused";
 	const controls = [
 		["extended", "Extended Retake", SkipBack],

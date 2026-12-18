@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { defaults } from "./preferences";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const call = vi.mocked(invoke);
@@ -53,6 +54,7 @@ beforeEach(() => {
 			return action === "cancel" || action === "open"
 				? null
 				: { status: "saved", path: "Copy.wav" };
+		if (command === "load_preferences") return defaults;
 		if (command === "recorder_state") return "ready";
 		if (command === "list_inputs")
 			return [{ id: "earpods", name: "EarPods", is_default: true }];

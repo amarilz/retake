@@ -1,17 +1,14 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { type Bindings, defaults, normalizeKey } from "./preferences";
 import type { Action } from "./preview";
-
-export const keys: Partial<Record<Action, string>> = {
-	extended: "A",
-	retake: "S",
-	checkpoint: "D",
-	pause: "Space",
-};
-
+export const ShortcutContext = createContext<Bindings>(defaults.bindings);
 export function useShortcuts(
 	active: boolean,
 	dispatch: (action: Action) => void,
+	bindings?: Bindings,
 ) {
+	const context = useContext(ShortcutContext);
+	const keys = bindings ?? context;
 	const [focused, setFocused] = useState(true);
 	useEffect(() => {
 		let available = focused;
@@ -42,9 +39,9 @@ export function useShortcuts(
 					target.closest("input,textarea,select,[contenteditable]"))
 			)
 				return;
-			const key = event.key === " " ? "Space" : event.key.toUpperCase();
-			const action = (Object.keys(keys) as Action[]).find(
-				(action) => keys[action] === key,
+			const key = normalizeKey(event.key);
+			const action = (Object.keys(keys) as (keyof Bindings)[]).find(
+				(action) => normalizeKey(keys[action]) === key,
 			);
 			if (!action) return;
 			event.preventDefault();
@@ -58,6 +55,6 @@ export function useShortcuts(
 			window.removeEventListener("blur", blur);
 			window.removeEventListener("focus", focus);
 		};
-	}, [active, dispatch, focused]);
+	}, [active, dispatch, focused, keys]);
 	return focused;
 }

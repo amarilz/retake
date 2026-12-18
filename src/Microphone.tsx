@@ -18,7 +18,12 @@ export function Microphone({
 					disabled={p !== "off"}
 					onChange={(e) => m.setId(e.target.value)}
 				>
-					{!m.devices.length && <option value="">No microphone found</option>}
+					{m.unavailable && (
+						<option value="">Selected microphone unavailable</option>
+					)}
+					{!m.unavailable && !m.devices.length && (
+						<option value="">No microphone found</option>
+					)}
 					{m.devices.map((d) => (
 						<option key={d.id} value={d.id}>
 							{d.name}

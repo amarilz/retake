@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { defaults } from "./preferences";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 HTMLCanvasElement.prototype.getContext = vi.fn(() => null);
@@ -19,7 +20,10 @@ afterEach(() => {
 });
 
 it("waits for the desktop command before reporting readiness", async () => {
-	vi.mocked(invoke).mockResolvedValueOnce("ready").mockResolvedValueOnce([]);
+	vi.mocked(invoke)
+		.mockResolvedValueOnce("ready")
+		.mockResolvedValueOnce(defaults)
+		.mockResolvedValueOnce([]);
 	render(<App />);
 	expect(screen.getByRole("status").textContent).toBe("Connecting…");
 	expect(invoke).toHaveBeenCalledWith("recorder_state");
@@ -33,7 +37,10 @@ it("reports a missing desktop connection", async () => {
 });
 
 async function ready() {
-	vi.mocked(invoke).mockResolvedValueOnce("ready").mockResolvedValueOnce([]);
+	vi.mocked(invoke)
+		.mockResolvedValueOnce("ready")
+		.mockResolvedValueOnce(defaults)
+		.mockResolvedValueOnce([]);
 	render(<App />);
 	await screen.findByText("Ready");
 	vi.useFakeTimers();
@@ -130,4 +137,35 @@ it("ignores typing even while shortcuts are enabled", async () => {
 	fireEvent.keyDown(input, { key: "s" });
 	input.remove();
 	expect(screen.getByText("00:00:01")).toBeTruthy();
+});
+
+it("loads saved shortcut hints and uses them instead of the old keys", async () => {
+	vi.mocked(invoke)
+		.mockResolvedValueOnce("ready")
+		.mockResolvedValueOnce({
+			...defaults,
+			bindings: { ...defaults.bindings, pause: "P" },
+		})
+		.mockResolvedValueOnce([]);
+	render(<App />);
+	await screen.findByText("Ready");
+	click("Try Controls");
+	expect(button("Pause").getAttribute("aria-keyshortcuts")).toBe("P");
+	fireEvent.keyDown(window, { key: " " });
+	expect(screen.getByText("Recording")).toBeTruthy();
+	fireEvent.keyDown(window, { key: "p" });
+	expect(screen.getByText("Paused")).toBeTruthy();
+});
+it("never silently switches an unavailable saved input to the system microphone", async () => {
+	vi.mocked(invoke)
+		.mockResolvedValueOnce("ready")
+		.mockResolvedValueOnce({ ...defaults, device: "missing" })
+		.mockResolvedValueOnce([
+			{ id: "internal", is_default: true, name: "Internal" },
+		]);
+	render(<App />);
+	await screen.findByText("Internal · Default");
+	expect(screen.getByText("Selected microphone unavailable")).toBeTruthy();
+	expect(button("Start Recording").disabled).toBe(true);
+	expect(button("Test Microphone").disabled).toBe(true);
 });
